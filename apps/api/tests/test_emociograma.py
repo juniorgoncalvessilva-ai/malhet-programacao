@@ -43,6 +43,10 @@ def _validar(w, h, biometria=True, i=1):
         assert w.post("/api/portal/emociograma/rosto", headers=h, json={"face": FACE, "consentimento": False}).status_code == 422
         r = w.post("/api/portal/emociograma/rosto", headers=h, json={"face": FACE, "consentimento": True})
         assert r.status_code == 200, r.text
+        # já entrou pela matrícula: o rosto que não é mais reconhecido é cadastrado de novo, por cima do antigo
+        novo = [x + 0.001 for x in FACE]
+        r = w.post("/api/portal/emociograma/rosto", headers=h, json={"face": novo, "consentimento": True})
+        assert r.status_code == 200 and r.json()["pessoa"]["face"][0] == pytest.approx(novo[0]), r.text
     eu = w.get("/api/portal/emociograma/eu", headers=h).json()
     assert eu["falta"] == [] and eu["assinatura"] == ("facial" if biometria else "desenho")
     return eu

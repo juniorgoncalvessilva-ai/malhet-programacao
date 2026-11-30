@@ -37,5 +37,12 @@ portal (matrícula + 123456), termo LGPD, rosto cadastrado e assinatura com evid
 Política de privacidade e Data safety atualizadas (estado do dia; nomes só para o SSMA; base: saúde e segurança do trabalho,
 riscos psicossociais da NR-1).
 
+## Ajuste (cadastro do rosto)
+- Ele já entrou pela matrícula: o rosto lido pela câmera da frente é cadastrado **sozinho**, sem botão de confirmar (que ficava
+  abaixo da câmera, fora da tela), com os textos dele ("Lendo o seu rosto…", "Cadastrando…") em vez dos da presença ("Rosto não
+  cadastrado", contagem de rostos da obra) — `LeitorFacial proprio rotuloDesconhecido`.
+- Assinando pelo rosto e nada reconhecido em 8 s: "Não reconheceu o seu rosto? Cadastre de novo" → cadastra por cima e volta a
+  assinar.
+
 ## Fora
 Lembrete diário (push/WhatsApp), pergunta aberta ("quer falar com alguém?"), tendência por pessoa para o SSMA.

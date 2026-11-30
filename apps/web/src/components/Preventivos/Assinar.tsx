@@ -85,7 +85,7 @@ export function Assinar({ pessoa, limite, busca, meios = ['rosto', 'nfc', 'codig
     <div className="flex flex-col gap-2.5">
       {disponiveis.length > 1 && <Abas modos={disponiveis} modo={modo} onTrocar={setModo} />}
       {!podeRosto && meios.includes('rosto') && <span className="text-[12px] text-m-text-muted">{pessoa.nome.split(' ')[0]} {pessoa.face ? 'não autorizou o reconhecimento facial' : 'não tem rosto cadastrado'} — assine com o crachá ou na tela.</span>}
-      {modo === 'rosto' && <LeitorFacial pessoas={[pessoa]} limite={limite} capturar={!!pessoa.lgpd?.foto_assinatura} camera={camera}
+      {modo === 'rosto' && <LeitorFacial pessoas={[pessoa]} limite={limite} capturar={!!pessoa.lgpd?.foto_assinatura} camera={camera} proprio={camera === 'user'}
         onLer={(_, x) => { avisar('ok'); onAssinar({ meio: 'facial', hora: agora(), distancia: x.distancia }, x.foto); }} />}
       {modo === 'nfc' && <LeitorNfc onLer={(s, t) => conferir(busca.porNfc(s, t), 'nfc', s ?? t[0] ?? '')} />}
       {modo === 'codigo' && <LeitorCodigo onLer={(c, meio) => conferir(busca.porCodigo(c), meio, c)} />}

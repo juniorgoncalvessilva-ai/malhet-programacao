@@ -102,10 +102,14 @@ async function fotoDoRosto(v: HTMLVideoElement, caixa: { x: number; y: number; w
  * Leitura pelo rosto. Com `onDesconhecido` (presença, spec 103) a câmera abre mesmo sem ninguém com rosto cadastrado e, quando
  * um rosto fica alguns quadros sem bater com ninguém, avisa "Rosto não cadastrado" e entrega o descritor para cadastrar na hora.
  */
-export function LeitorFacial({ pessoas, limite, onLer, capturar = false, onDesconhecido, pausado = false, camera = 'environment' }: {
+export function LeitorFacial({ pessoas, limite, onLer, capturar = false, onDesconhecido, pausado = false, camera = 'environment', rotuloDesconhecido = 'Rosto não cadastrado', proprio = false }: {
   pessoas: PessoaBase[]; limite: number; onLer: (p: PessoaBase, extra: { foto: Blob | null; distancia: number }) => void; capturar?: boolean;
   /** Câmera ao abrir: a de trás (quem lê o rosto dos outros) ou a da frente (a própria pessoa, spec 158). */
   camera?: 'environment' | 'user';
+  /** O que aparece sobre um rosto que não bate com ninguém (no cadastro do próprio rosto, spec 158: "Lendo o seu rosto…"). */
+  rotuloDesconhecido?: string;
+  /** A própria pessoa no celular dela (spec 158): textos dela, sem a contagem de rostos da obra. */
+  proprio?: boolean;
   /** `foto` = recorte do rosto como URL do objeto, só em memória (quem recebe revoga); nunca é enviada. */
   onDesconhecido?: (descritor: number[], foto: string | null) => void; pausado?: boolean;
 }) {
@@ -134,7 +138,7 @@ export function LeitorFacial({ pessoas, limite, onLer, capturar = false, onDesco
       try {
         await carregarFace();
         fechar = await abrirCamera(video.current!, frente);
-        setEstado('pronto'); setMsg(temRosto ? 'Enquadre um rosto por vez' : 'Ninguém com rosto cadastrado ainda — enquadre o rosto para cadastrar');
+        setEstado('pronto'); setMsg(proprio ? 'Enquadre o seu rosto' : temRosto ? 'Enquadre um rosto por vez' : 'Ninguém com rosto cadastrado ainda — enquadre o rosto para cadastrar');
         while (vivo) {
           // pausado (cartão de cadastro aberto, spec 106): não lê rosto nenhum — o quadro fica congelado ao fundo
           if (pausa.current) { await new Promise((x) => setTimeout(x, 250)); continue; }
@@ -181,12 +185,12 @@ export function LeitorFacial({ pessoas, limite, onLer, capturar = false, onDesco
           <span className={`absolute rounded-[10px] border-[3px] ${caixa.nome ? 'border-green-400' : 'border-yellow-300'} ${frente === 'user' ? '-scale-x-100' : ''}`}
             style={{ left: caixa.x, top: caixa.y, width: caixa.w, height: caixa.h }} aria-hidden="true" />
         )}
-        <span className="absolute inset-x-0 bottom-0 bg-black/55 px-3 py-2 text-center text-[13px] font-semibold text-white">{caixa ? (caixa.nome ?? (oferece ? 'Rosto não cadastrado' : 'Rosto não reconhecido')) : msg}</span>
+        <span className="absolute inset-x-0 bottom-0 bg-black/55 px-3 py-2 text-center text-[13px] font-semibold text-white">{caixa ? (caixa.nome ?? (oferece ? rotuloDesconhecido : 'Rosto não reconhecido')) : msg}</span>
         <button type="button" aria-label="Trocar câmera" onClick={() => setFrente((f) => (f === 'user' ? 'environment' : 'user'))}
           className="absolute right-2 top-2 grid h-11 w-11 place-items-center rounded-full bg-white/85 text-m-accent-strong"><SwitchCamera size={20} /></button>
       </div>
       {estado === 'carregando' && <span className="text-center text-[12px] text-m-text-muted">Na primeira vez baixa ~6 MB; depois funciona sem internet.</span>}
-      {estado === 'pronto' && <span className="flex items-center justify-center gap-1 text-[12px] text-m-text-muted"><UserCheck size={14} /> {comRosto.length} pessoa{comRosto.length === 1 ? '' : 's'} com rosto cadastrado</span>}
+      {estado === 'pronto' && !proprio && <span className="flex items-center justify-center gap-1 text-[12px] text-m-text-muted"><UserCheck size={14} /> {comRosto.length} pessoa{comRosto.length === 1 ? '' : 's'} com rosto cadastrado</span>}
     </section>
   );
 }

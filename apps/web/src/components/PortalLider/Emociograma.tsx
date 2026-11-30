@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, LogOut, ScanFace, ShieldCheck } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ColetaTermo } from '@/components/Lgpd/ColetaTermo';
 import { LeitorFacial } from '@/components/Mobile/Leitores';
@@ -79,6 +79,14 @@ export function Emociograma({ eu, recarregar, cor, sobre, logo, empresa, obra, o
   const [etapa, setEtapa] = useState<Etapa>('humor');
   const [enviando, setEnviando] = useState(false);
   const local = useLocalizacao(!!eu.pessoa.lgpd?.localizacao);
+  // assinando pelo rosto e nada reconhecido em 8 s: oferece cadastrar o rosto de novo (ele já entrou pela matrícula)
+  const [naoReconhece, setNaoReconhece] = useState(false);
+  useEffect(() => {
+    setNaoReconhece(false);
+    if (etapa !== 'assinar') return;
+    const t = setTimeout(() => setNaoReconhece(true), 8000);
+    return () => clearTimeout(t);
+  }, [etapa]);
   const primeiro = eu.nome.split(' ')[0];
   const nome = primeiro.charAt(0) + primeiro.slice(1).toLowerCase();
   const estados = eu.estados;
@@ -132,7 +140,15 @@ export function Emociograma({ eu, recarregar, cor, sobre, logo, empresa, obra, o
       </div>
     );
   }
-  if (etapa === 'rosto') return <div className="flex flex-col gap-3 pb-6">{Topo}<CadastroRosto onPronto={() => { setEtapa('humor'); void recarregar(); }} onVoltar={() => setEtapa('humor')} /></div>;
+  if (etapa === 'rosto') {
+    const denovo = !eu.falta.includes('rosto');
+    return (
+      <div className="flex flex-col gap-3 pb-6">{Topo}
+        <CadastroRosto denovo={denovo} onVoltar={() => setEtapa(denovo && estado ? 'assinar' : 'humor')}
+          onPronto={async () => { await recarregar(); setEtapa(denovo && estado ? 'assinar' : 'humor'); }} />
+      </div>
+    );
+  }
 
   const pendencias = eu.falta;
   return (
@@ -165,6 +181,11 @@ export function Emociograma({ eu, recarregar, cor, sobre, logo, empresa, obra, o
           {enviando ? <span className="py-6 text-center text-[15px] text-m-text-muted">Enviando…</span> : (
             <Assinar pessoa={eu.pessoa} limite={eu.distancia_max} busca={busca} camera="user" meios={eu.assinatura === 'facial' ? ['rosto'] : ['tela']}
               onAssinar={(a, foto) => void enviar(a, foto)} />
+          )}
+          {eu.assinatura === 'facial' && naoReconhece && !enviando && (
+            <button type="button" onClick={() => setEtapa('rosto')} className="rounded-[14px] border border-m-stroke p-3 text-left text-[14px]">
+              <b>Não reconheceu o seu rosto?</b> <span className="text-m-text-secondary">Cadastre de novo agora — você já entrou com a sua matrícula.</span>
+            </button>
           )}
           <button type="button" onClick={() => setEtapa('humor')} className="h-12 rounded-full border border-m-stroke text-[15px] font-semibold">Voltar</button>
         </section>
@@ -207,40 +228,44 @@ function Passo({ n, titulo, feito, ativo, onClick }: { n: number; titulo: string
   );
 }
 
-/** Cadastro do próprio rosto (como na presença, spec 103): a câmera da frente lê o rosto e ele confirma. Só o código numérico do rosto é guardado. */
-function CadastroRosto({ onPronto, onVoltar }: { onPronto: () => void; onVoltar: () => void }) {
-  const [lido, setLido] = useState<{ face: number[]; foto: string | null } | null>(null);
-  const [enviando, setEnviando] = useState(false);
-  useEffect(() => () => { if (lido?.foto) URL.revokeObjectURL(lido.foto); }, [lido]);
-  const salvar = async () => {
-    if (!lido) return;
-    setEnviando(true);
+/**
+ * Cadastro do próprio rosto (spec 158): ele já entrou com a matrícula, então o rosto lido pela câmera da frente é dele — cadastra
+ * sozinho, sem pedir confirmação (o consentimento está no termo que ele acabou de responder). Só o código numérico do rosto é
+ * guardado, nunca a foto. Também serve para cadastrar de novo quando o rosto antigo não é mais reconhecido.
+ */
+function CadastroRosto({ onPronto, onVoltar, denovo = false }: { onPronto: () => void; onVoltar: () => void; denovo?: boolean }) {
+  const [estado, setEstado] = useState<'lendo' | 'salvando' | 'erro'>('lendo');
+  const [erro, setErro] = useState('');
+  const ocupado = useRef(false);
+  const salvar = async (face: number[], foto: string | null) => {
+    if (foto) URL.revokeObjectURL(foto); // a miniatura não sai do aparelho nem é usada
+    if (ocupado.current) return;
+    ocupado.current = true;
+    setEstado('salvando');
     try {
-      await portal('/emociograma/rosto', { method: 'POST', body: { face: lido.face, consentimento: true } });
+      await portal('/emociograma/rosto', { method: 'POST', body: { face, consentimento: true } });
       toast.success('Rosto cadastrado');
       onPronto();
-    } catch (e) { toast.error((e as Error).message); } finally { setEnviando(false); }
+    } catch (e) {
+      setErro((e as Error).message); setEstado('erro'); ocupado.current = false;
+    }
   };
   const vazio: PessoaBase[] = [];
   return (
     <section className="flex flex-col gap-3 rounded-[20px] border border-m-stroke-subtle bg-m-surface-raised p-4">
-      <span className="flex items-center gap-2 text-[16px] font-semibold"><ScanFace size={20} className="text-m-accent" /> Cadastrar o meu rosto</span>
-      <span className="text-[13.5px] text-m-text-secondary">Olhe para a câmera, sem boné nem óculos escuros, com o rosto bem iluminado.</span>
-      <LeitorFacial pessoas={vazio} limite={0.5} camera="user" pausado={!!lido} onLer={() => undefined} onDesconhecido={(face, foto) => { if (!lido) setLido({ face, foto }); else if (foto) URL.revokeObjectURL(foto); }} />
-      {lido && (
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            {lido.foto && <img src={lido.foto} alt="Seu rosto" className="h-16 w-16 rounded-full object-cover" />}
-            <span className="flex items-start gap-1.5 text-[13px] text-m-text-secondary"><ShieldCheck size={16} className="mt-0.5 shrink-0 text-m-accent" />
-              Guardamos só um código numérico do rosto, nunca a foto, como você autorizou no termo.</span>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => setLido(null)} className="h-12 rounded-full border border-m-stroke text-[15px] font-semibold">Ler de novo</button>
-            <button type="button" disabled={enviando} onClick={salvar} className="h-12 rounded-full bg-m-accent-strong text-[15px] font-semibold text-m-on-accent disabled:opacity-40">{enviando ? 'Salvando…' : 'Usar este rosto'}</button>
-          </div>
+      <span className="flex items-center gap-2 text-[16px] font-semibold"><ScanFace size={20} className="text-m-accent" /> {denovo ? 'Cadastrar o meu rosto de novo' : 'Cadastrar o meu rosto'}</span>
+      <span className="text-[13.5px] text-m-text-secondary">Olhe para a câmera, sem boné nem óculos escuros, com o rosto bem iluminado. O cadastro é feito sozinho assim que o rosto for lido.</span>
+      <LeitorFacial proprio pessoas={vazio} limite={0.5} camera="user" pausado={estado !== 'lendo'} rotuloDesconhecido={estado === 'salvando' ? 'Cadastrando…' : 'Lendo o seu rosto…'}
+        onLer={() => undefined} onDesconhecido={(face, foto) => void salvar(face, foto)} />
+      {estado === 'salvando' && <span role="status" className="text-center text-[14px] font-semibold text-m-accent">Cadastrando o seu rosto…</span>}
+      {estado === 'erro' && (
+        <div className="flex flex-col gap-2">
+          <p role="alert" className="text-[14px] text-m-danger">{erro}</p>
+          <button type="button" onClick={() => { setErro(''); setEstado('lendo'); }} className="h-12 rounded-full bg-m-accent-strong text-[15px] font-semibold text-m-on-accent">Ler de novo</button>
         </div>
       )}
+      <span className="flex items-start gap-1.5 text-[12.5px] text-m-text-muted"><ShieldCheck size={15} className="mt-0.5 shrink-0 text-m-accent" />
+        Guardamos só um código numérico do rosto, nunca a foto, como você autorizou no termo.</span>
       <button type="button" onClick={onVoltar} className="h-12 rounded-full border border-m-stroke text-[14px] font-semibold">Voltar</button>
     </section>
   );
