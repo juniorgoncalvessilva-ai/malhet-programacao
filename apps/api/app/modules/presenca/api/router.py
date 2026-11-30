@@ -543,3 +543,22 @@ def apontamentos(de: date | None = None, ate: date | None = None, s: Session = D
                               "equipe": equipes.get(f.equipe_id), **falta_out(f)} for f in fs[:1000]],
             "lista_emprestimos": [{"data": e.data.isoformat(), "colaborador_id": e.colaborador_id, "nome": nome(e.colaborador_id),
                                    **emprestimo_out(e)} for e in es[:1000]]}
+
+
+@router.get("/chamada.xlsx")
+def chamada_xlsx(data: date | None = None, s: Session = Depends(get_session), c: ContextoObra = Depends(ler)):
+    """Chamada de campo (spec 153): o resultado do apontamento no modelo da obra — por equipe, a semana até o dia, com P/F/E,
+    informações adicionais e o resumo; mais o EFETIVO GERAL do dia."""
+    from fastapi import Response
+
+    from app.modules.obras.infra.models import ObraModel
+    from app.modules.presenca.application.chamada import gerar
+    from app.shared.marca import marca_da_obra
+    from app.shared.tempo import hoje_local
+
+    d = data or hoje_local()
+    obra = s.get(ObraModel, c.obra_id)
+    conteudo, info = gerar(s, c.obra_id, d, f"OBRA {obra.codigo} - {obra.nome}" if obra else "OBRA", marca_da_obra(s, c.obra_id))
+    return Response(conteudo, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="CHAMADA_DE_CAMPO_{d.isoformat()}.xlsx"',
+                             "X-Equipes": str(info["equipes"])})

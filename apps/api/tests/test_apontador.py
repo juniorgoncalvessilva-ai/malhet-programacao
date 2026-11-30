@@ -248,6 +248,28 @@ def test_falta_e_emprestimo_entre_equipes(client):
     assert ap["faltas"]["valor"] == "0" and ap["emprestimos"]["valor"] == "1"
     assert ap["recebidos"][0]["qtd"] == 1 and ap["lista_emprestimos"][0]["justificativa"] == "Ajuda na concretagem da laje"
 
+    # spec 153: a chamada de campo em Excel — o pedreiro aparece "E" na equipe dele e "P" na que recebeu; o encarregado "P"
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    w.post("/api/portal/apontador/falta", headers=h, json={"colaborador_id": cs["SERVENTE TESTE TRES"]["id"], "motivo": "folga"})
+    r = client.get(f"/api/presenca/chamada.xlsx?data={hoje}")
+    assert r.status_code == 200 and "CHAMADA_DE_CAMPO_" in r.headers["content-disposition"], r.text
+    wb = load_workbook(BytesIO(r.content))
+    assert wb.sheetnames == ["CHAMADA DE CAMPO", "EFETIVO GERAL", "LEGENDA"]
+    ws = wb["CHAMADA DE CAMPO"]
+    dias = [c.value.date() if hasattr(c.value, "date") else c.value for c in ws[5] if c.value is not None and c.column > 6]
+    col = 7 + 2 * [d.isoformat() for d in dias].index(hoje)  # coluna "M" do dia
+    linhas = {str(ws.cell(i, 4).value): ws.cell(i, col).value for i in range(1, ws.max_row + 1) if ws.cell(i, 4).value}
+    assert linhas["ENCARREGADO TESTE UM (ENC.)"] == "P"
+    assert linhas["PEDREIRO TESTE DOIS"] == "E" and linhas["PEDREIRO TESTE DOIS — emprestado"] == "P"
+    textos = " ".join(str(c.value) for row in ws.iter_rows() for c in row if c.value)
+    assert "emprestado à" in textos and "Ajuda na concretagem da laje" in textos and "RESUMO DA CHAMADA" in textos
+    eg = {row[1].value: row for row in wb["EFETIVO GERAL"].iter_rows(min_row=2)}
+    assert eg["SERVENTE TESTE TRES"][7].value == "F" and "Folga" in eg["SERVENTE TESTE TRES"][10].value
+    assert eg["PEDREIRO TESTE DOIS"][11].value and eg["ENCARREGADO TESTE UM"][7].value == "P"
+
     # devolver desfaz o empréstimo
     w.post("/api/portal/apontador/emprestimo/devolver", headers=h, json={"colaborador_id": ped})
     _todos, eqs = dados()

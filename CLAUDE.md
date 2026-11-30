@@ -95,6 +95,9 @@ gargalo · base PRAZO/CAPACIDADE · emitir.
   falta com motivo (lida no crachá não é falta; leitura/presente apaga; "falta p/ quem não veio"), empréstimo com justificativa (fica
   na equipe dela, leituras do dia vão à que recebeu), "Equipe que estou apontando" + "Apontar alguém de fora" (emprestar ou trazer),
   pesquisa na aba Equipes; números em Presença › "Faltas e empréstimos" (`GET /presenca/apontamentos`, `FaltasEmprestimos.tsx`).
+  Chamada de campo em Excel (spec 153, `GET /presenca/chamada.xlsx?data=`, `presenca/application/chamada.py` + `domain/chamada.py`,
+  botão em Presença do dia): modelo da obra — bloco por equipe, semana seg–sáb até o dia com M/T e P/F/E/"-", VISTO, informações
+  adicionais (faltas e empréstimos), resumo; abas EFETIVO GERAL (o dia) e LEGENDA.
 - Organograma: `components/Obra/OrganogramaArvore.tsx` (recolher por nível, folhas empilhadas, zoom/arrastar/tela cheia).
   Quadro de totais no fim da planilha do efetivo é ignorado (`e_quadro_de_totais`). Spec 017. Editar equipes pelo
   organograma (`EdicaoOrganograma`; `POST/DELETE /equipes/{id}/membros`, mover com `de_equipe_id`). Spec 049. Arrastar e

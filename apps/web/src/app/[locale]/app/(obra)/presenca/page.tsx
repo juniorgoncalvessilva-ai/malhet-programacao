@@ -1,13 +1,14 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, ChevronRight, Search } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileSpreadsheet, Search } from 'lucide-react';
+import { toast } from 'sonner';
 import { useMemo, useState } from 'react';
 import { Abas } from '@/components/Obra/Abas';
 import { Calculado, type MemoriaCalculo } from '@/components/Obra/Calculado';
 import { FaltasEmprestimos } from '@/components/Obra/FaltasEmprestimos';
 import { IndicadoresPresenca } from '@/components/Obra/PresencaIndicadores';
-import { Cabecalho, Campo, Chip, Indicador, Painel } from '@/components/Obra/ui';
+import { Botao, Cabecalho, Campo, Chip, Indicador, Painel } from '@/components/Obra/ui';
 import { useApi } from '@/hooks/programacao/useApi';
 import { Link } from '@/i18n/navigation';
 import { Carregando } from '@/components/Obra/Esqueleto';
@@ -68,6 +69,7 @@ function Equipes() {
   const api = useApi();
   const [data, setData] = useState(hoje());
   const [busca, setBusca] = useState('');
+  const [baixando, setBaixando] = useState(false);
   const [filtro, setFiltro] = useState<'todas' | 'faltas' | 'completas'>('todas');
   const [aberta, setAberta] = useState<Set<number>>(new Set());
   const q = useQuery({ queryKey: ['presenca', 'dia', data], queryFn: () => api.get<Dia>(`/presenca/dia?data=${data}`) });
@@ -93,6 +95,12 @@ function Equipes() {
     <>
       <div className="flex flex-wrap items-end gap-3">
         <Campo rotulo="Dia" type="date" value={data} onChange={(e) => setData(e.target.value)} />
+        <Botao variante="secundario" disabled={baixando} title="Chamada de campo no modelo da obra: por equipe, a semana até este dia (P/F/E), informações adicionais, resumo e o efetivo geral do dia"
+          onClick={async () => {
+            setBaixando(true);
+            try { await api.download(`/presenca/chamada.xlsx?data=${data}`, `CHAMADA_DE_CAMPO_${data}.xlsx`); }
+            catch (e) { toast.error((e as Error).message); } finally { setBaixando(false); }
+          }}><FileSpreadsheet size={16} /> {baixando ? 'Gerando…' : 'Chamada de campo (Excel)'}</Botao>
         <label className="relative flex min-w-[220px] flex-1 flex-col gap-1.5 md:max-w-[320px]">
           <span className="text-[13px] font-medium text-m-text-secondary">Buscar equipe ou pessoa</span>
           <Search size={15} className="pointer-events-none absolute bottom-3 left-3 text-m-text-muted" />
