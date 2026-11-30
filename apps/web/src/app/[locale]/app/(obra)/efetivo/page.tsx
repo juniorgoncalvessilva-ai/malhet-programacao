@@ -25,6 +25,23 @@ const TOM = TOM_SITUACAO;
 const LOTE = 200;
 type NovaEquipe = { nome: string; encarregado_id: string; turno: string; jornada_horas: string; responsavel: string; disciplina: string; manual: boolean };
 
+/** Resposta de PUT /efetivo/equipe (spec 161): ao tirar, quem saiu, quem já estava sem equipe e quem continua. */
+interface RespostaMover {
+  movidos: number; equipe: string | null; tirados?: string[]; ja_sem_equipe?: string[]; ainda_em_equipe?: string[]; encarregando?: string[];
+}
+const lista = (n: string[]) => (n.length > 6 ? `${n.slice(0, 6).join(', ')} e mais ${n.length - 6}` : n.join(', '));
+/** O aviso diz o que de fato aconteceu — nunca "sucesso" quando ninguém saiu. */
+function avisarMover(r: RespostaMover | null, equipe: string | null | undefined) {
+  if (!r) return;
+  if (equipe) { toast.success(`${r.movidos} pessoa(s) em ${equipe}`); return; }
+  const t = r.tirados ?? [], ja = r.ja_sem_equipe ?? [], ainda = r.ainda_em_equipe ?? [], enc = r.encarregando ?? [];
+  if (t.length) toast.success(`${t.length} pessoa(s) tirada(s) da equipe: ${lista(t)}`, { duration: 7000 });
+  if (ja.length) toast.info(`${ja.length} já estava(m) sem equipe: ${lista(ja)}`, { duration: 7000 });
+  if (ainda.length) toast.error(`Não saiu(saíram) da equipe: ${lista(ainda)}. Avise o suporte com este nome.`, { duration: 12000 });
+  if (enc.length) toast.warning(`É encarregado de equipe (troque o encarregado em Equipes): ${lista(enc)}`, { duration: 12000 });
+  if (!t.length && !ja.length && !ainda.length && !enc.length) toast.info('Nada mudou');
+}
+
 export default function EfetivoPage() {
   const { pode } = useObra();
   const planejar = pode('planejador');
@@ -99,13 +116,25 @@ export default function EfetivoPage() {
   };
   const mover = async (equipeId: number | null) => {
     const nomeEq = equipes.data?.find((e) => e.id === equipeId)?.nome;
+    let resposta: RespostaMover | null = null;
     const ok = await confirmar({
       titulo: equipeId ? `Colocar ${sel.size} pessoa(s) em ${nomeEq}?` : `Tirar ${sel.size} pessoa(s) da equipe?`,
       mensagem: equipeId ? 'Quem estiver em outra equipe sai dela (cada pessoa fica em uma equipe só).' : 'As pessoas continuam no efetivo, sem equipe.',
       acao: equipeId ? 'Mover' : 'Tirar da equipe', perigo: !equipeId,
-      executar: () => api.put('/efetivo/equipe', { colaboradores: [...sel], equipe_id: equipeId }),
+      executar: async () => { resposta = await api.put<RespostaMover>('/efetivo/equipe', { colaboradores: [...sel], equipe_id: equipeId }); },
     });
-    if (ok) { toast.success('Equipes atualizadas'); setSel(new Set()); setDestino(''); atualizar(); }
+    if (ok) { avisarMover(resposta, equipeId ? nomeEq : null); setSel(new Set()); setDestino(''); atualizar(); }
+  };
+  // spec 161: os desmobilizados do aviso, de uma vez
+  const tirarDesmobilizados = async () => {
+    const ids = r?.desmobilizados_em_equipe_ids ?? [];
+    if (!ids.length) return;
+    let resposta: RespostaMover | null = null;
+    const ok = await confirmar({
+      titulo: `Tirar ${ids.length} desmobilizado(s) da equipe?`, mensagem: 'Continuam no efetivo, sem equipe. Cada saída vai para Equipes › Movimentações.',
+      acao: 'Tirar da equipe', executar: async () => { resposta = await api.put<RespostaMover>('/efetivo/equipe', { colaboradores: ids, equipe_id: null }); },
+    });
+    if (ok) { avisarMover(resposta, null); atualizar(); }
   };
   const [crachaEd, setCrachaEd] = useState<{ id: number; valor: string } | null>(null);
   const salvarCracha = async (c: Colaborador) => {
@@ -164,14 +193,22 @@ export default function EfetivoPage() {
           <Indicador rotulo="Efetivo ativo" valor={r.ativos} detalhe="mobilizados e afastados" />
           <Indicador rotulo="Em mobilização" valor={r.em_mobilizacao} detalhe="crachá, exame ou previsto" />
           <Indicador rotulo="Ativos sem equipe" valor={r.sem_equipe} detalhe="não entram na programação" />
-          <Indicador rotulo="Desmobilizados em equipe" valor={r.desmobilizados_em_equipe.length} detalhe="tire da equipe" />
+          <Indicador rotulo="Desmobilizados em equipe" valor={r.desmobilizados_em_equipe_total ?? r.desmobilizados_em_equipe.length} detalhe="tire da equipe" />
           <Indicador rotulo="Fora do último arquivo" valor={r.fora_do_ultimo_arquivo} detalhe="confira com o DP" />
           <Indicador rotulo="Funções sem de-para" valor={r.funcoes_sem_depara} detalhe={<Link href="/app/efetivo/funcoes" className="font-semibold text-m-accent">associar</Link>} />
         </div>
       )}
       {!!r?.desmobilizados_em_equipe.length && (
         <p className="rounded-m-md border border-m-warning/40 bg-m-warning-subtle px-4 py-2 text-[13px] text-m-text-primary">
-          <b>Desmobilizados ainda em equipe:</b> {r.desmobilizados_em_equipe.slice(0, 12).join(', ')}{r.desmobilizados_em_equipe.length > 12 ? '…' : ''}. Filtre &quot;Desmobilizado&quot; e use &quot;Tirar da equipe&quot;.
+          <b>Desmobilizados ainda em equipe:</b> {r.desmobilizados_em_equipe.slice(0, 12).join(', ')}{r.desmobilizados_em_equipe.length > 12 ? '…' : ''}.{' '}
+          {pode('planejador') && !!r.desmobilizados_em_equipe_ids?.length && (
+            <button type="button" onClick={() => void tirarDesmobilizados()} className="font-semibold text-m-danger underline">Tirar os {r.desmobilizados_em_equipe_ids.length} da equipe</button>
+          )}
+        </p>
+      )}
+      {!!r?.desmobilizados_encarregando?.length && (
+        <p className="rounded-m-md border border-m-warning/40 bg-m-warning-subtle px-4 py-2 text-[13px] text-m-text-primary">
+          <b>Desmobilizados que ainda são encarregados:</b> {r.desmobilizados_encarregando.slice(0, 12).join(', ')}. Troque o encarregado da equipe em <a href="equipes" className="font-semibold underline">Equipes</a>.
         </p>
       )}
 

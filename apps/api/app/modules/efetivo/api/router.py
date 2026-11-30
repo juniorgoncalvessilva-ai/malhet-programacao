@@ -145,15 +145,20 @@ def resumo(s: Session = Depends(get_session), c: ContextoObra = Depends(ler)):
     ativos = [m for m in cs if Situacao(m.situacao).ativo]
     ult = s.scalar(select(ImportacaoEfetivoModel).where(ImportacaoEfetivoModel.obra_id == c.obra_id)
                    .order_by(ImportacaoEfetivoModel.id.desc()).limit(1))
-    desm_em_equipe = [m.nome for m in cs if m.cracha in membro and not Situacao(m.situacao).ativo]
+    # spec 161: a mesma regra da coluna Equipe (número normalizado, crachá ou matrícula) — antes comparava o crachá cru
+    desm = [m for m in cs if not Situacao(m.situacao).ativo and _da_pessoa(m, membro)]
+    desm_em_equipe = [m.nome for m in desm]
+    desm_encarregando = [f"{m.nome} ({_da_pessoa(m, enc).nome})" for m in cs if not Situacao(m.situacao).ativo and _da_pessoa(m, enc)]
     funcoes_sem = {m.funcao_chave for m in ativos if m.funcao_chave and not (m.funcao_chave in dp and (dp[m.funcao_chave].recurso or dp[m.funcao_chave].ignorar))}
     return {
         "total": len(cs), "por_situacao": por_sit,
         "por_empresa": {e: sum(1 for m in ativos if m.empresa == e) for e in sorted({m.empresa for m in ativos})},
         "ativos": len(ativos), "em_mobilizacao": sum(1 for m in cs if Situacao(m.situacao).em_mobilizacao),
-        "sem_equipe": sum(1 for m in ativos if not (m.cracha and (m.cracha in membro or m.cracha in enc))),
+        "sem_equipe": sum(1 for m in ativos if not (_da_pessoa(m, membro) or _da_pessoa(m, enc))),
         "fora_do_ultimo_arquivo": sum(1 for m in cs if not m.no_ultimo_arquivo),
-        "desmobilizados_em_equipe": desm_em_equipe[:50],
+        "desmobilizados_em_equipe": desm_em_equipe[:50], "desmobilizados_em_equipe_total": len(desm_em_equipe),
+        "desmobilizados_em_equipe_ids": [m.id for m in desm],
+        "desmobilizados_encarregando": desm_encarregando[:50],
         "funcoes_sem_depara": len(funcoes_sem),
         "ultima_importacao": ({"arquivo": ult.arquivo, "em": ult.importado_em.isoformat(), "resumo": ult.resumo}
                               if ult else None),
@@ -334,27 +339,33 @@ def excluir_colaborador(cid: int, s: Session = Depends(get_session), c: Contexto
     prova = historico_que_impede(s, c.obra_id, cid)
     if prova:
         raise DomainError(f"{m.nome} tem {', '.join(prova)}: mude a situação para Desmobilizado em vez de excluir")
-    if m.cracha:
-        if s.scalar(select(EquipeModel).where(EquipeModel.obra_id == c.obra_id, EquipeModel.encarregado_cracha == m.cracha)):
-            raise DomainError(f"{m.nome} é encarregado de uma equipe: troque o encarregado antes")
-        _tirar_de_equipes(s, c.obra_id, m.cracha)
+    if m.cracha and s.scalar(select(EquipeModel).where(EquipeModel.obra_id == c.obra_id, EquipeModel.encarregado_cracha == m.cracha)):
+        raise DomainError(f"{m.nome} é encarregado de uma equipe: troque o encarregado antes")
+    _tirar_de_equipes(s, c.obra_id, m)
     s.delete(m)
 
 
 # ---- equipes montadas pelo efetivo ----------------------------------------------------------------------
-def _tirar_de_equipes(s: Session, obra_id: int, cracha: str) -> str | None:
+def _numeros(m: ColaboradorModel) -> set[str]:
+    """Os números pelos quais a pessoa aparece numa equipe: crachá e matrícula, normalizados (spec 151)."""
+    return {k for k in (codigo_normal(m.cracha), codigo_normal(m.matricula)) if k}
+
+
+def _tirar_de_equipes(s: Session, obra_id: int, m: ColaboradorModel) -> str | None:
     saiu = None
+    nums = _numeros(m)
     for e in s.scalars(select(EquipeModel).where(EquipeModel.obra_id == obra_id)):
         for mb in list(e.membros):
-            if mb.cracha == cracha:
+            if codigo_normal(mb.cracha) in nums:
                 e.membros.remove(mb)
                 saiu = e.nome
     return saiu
 
 
-def _mover(s: Session, c: ContextoObra, m: ColaboradorModel, equipe: EquipeModel | None) -> None:
-    if not m.cracha and equipe is None:
-        return  # sem crachá não está em equipe nenhuma
+def _mover(s: Session, c: ContextoObra, m: ColaboradorModel, equipe: EquipeModel | None) -> list[str]:
+    """Põe na equipe ou tira de todas. Ao tirar, devolve as equipes de onde saiu (vazio = já estava sem equipe)."""
+    if equipe is None:
+        return _tirar(s, c, m)
     if not m.cracha:
         raise DomainError(f"{m.nome} não tem crachá/matrícula: defina o crachá antes de colocar em equipe")
     if equipe is not None and equipe.encarregado_cracha == m.cracha:
@@ -362,16 +373,30 @@ def _mover(s: Session, c: ContextoObra, m: ColaboradorModel, equipe: EquipeModel
     from app.modules.equipes.application.alocacao import Alocador
 
     al = Alocador(s, c.obra_id, c.usuario.id)
-    if equipe is None:  # tirar: sai de todas as equipes em que é funcionário(a), cada saída no histórico
-        for e in s.scalars(select(EquipeModel).where(EquipeModel.obra_id == c.obra_id)):
-            for mb in [x for x in e.membros if x.cracha == m.cracha]:
-                e.membros.remove(mb)
-                al.saiu(e, m.cracha)
-        return
-    if any(x.cracha == m.cracha for x in equipe.membros):
-        return  # já está nesta equipe
+    nums = _numeros(m)
+    if any(codigo_normal(x.cracha) in nums for x in equipe.membros):
+        return []  # já está nesta equipe
     # entra e sai sozinho da outra equipe (líder pode ficar em mais de uma) — spec 107
     al.incluir(equipe, m.cracha, m.nome)
+    return []
+
+
+def _tirar(s: Session, c: ContextoObra, m: ColaboradorModel) -> list[str]:
+    """Sai de todas as equipes em que é funcionário(a) — pelo crachá ou pela matrícula, normalizados, como a coluna Equipe
+    mostra (spec 161: antes só o crachá escrito igual saía e a tela dizia "sucesso"). Cada saída vai ao histórico."""
+    from app.modules.equipes.application.alocacao import Alocador
+
+    nums = _numeros(m)
+    if not nums:
+        return []
+    al = Alocador(s, c.obra_id, c.usuario.id)
+    saiu: list[str] = []
+    for e in s.scalars(select(EquipeModel).where(EquipeModel.obra_id == c.obra_id)):
+        for mb in [x for x in e.membros if codigo_normal(x.cracha) in nums]:
+            e.membros.remove(mb)
+            al.saiu(e, mb.cracha)
+            saiu.append(e.nome)
+    return saiu
 
 
 def _equipe(s: Session, c: ContextoObra, eid: int) -> EquipeModel:
@@ -393,10 +418,21 @@ def mover(d: MoverIn, s: Session = Depends(get_session), c: ContextoObra = Depen
     sem = [m.nome for m in (_colab(s, c, x) for x in d.colaboradores) if not m.cracha]
     if sem and e is not None:
         raise DomainError(f"sem crachá/matrícula (defina o crachá ou tire da seleção): {', '.join(sem)}", "colaboradores")
-    for cid in d.colaboradores:
-        _mover(s, c, _colab(s, c, cid), e)
+    tirados, ja_sem = [], []
+    pessoas = [_colab(s, c, cid) for cid in d.colaboradores]
+    for m in pessoas:
+        saiu = _mover(s, c, m, e)
+        if e is None:
+            (tirados if saiu else ja_sem).append(m.nome)
     s.flush()
-    return {"movidos": len(d.colaboradores), "equipe": e.nome if e else None}
+    if e is not None:
+        return {"movidos": len(d.colaboradores), "equipe": e.nome}
+    # confere depois de gravar: ninguém pode continuar como funcionário de equipe; encarregado só sai trocando o encarregado
+    membro, enc = _vinculos(s, c.obra_id)
+    ainda = [m.nome for m in pessoas if _da_pessoa(m, membro)]
+    encarregando = [f"{m.nome} ({_da_pessoa(m, enc).nome})" for m in pessoas if _da_pessoa(m, enc)]
+    return {"movidos": len(tirados), "equipe": None, "tirados": tirados, "ja_sem_equipe": ja_sem, "ainda_em_equipe": ainda,
+            "encarregando": encarregando}
 
 
 class NovaEquipeIn(BaseModel):
@@ -441,7 +477,7 @@ def criar_equipe(d: NovaEquipeIn, s: Session = Depends(get_session), c: Contexto
                     responsavel=d.responsavel, codigo_simova=codigo, ativo=True)
     s.add(e)
     s.flush()
-    _tirar_de_equipes(s, c.obra_id, enc.cracha)
+    _tirar_de_equipes(s, c.obra_id, enc)
     for cid in d.colaboradores:
         if cid != enc.id:
             _mover(s, c, _colab(s, c, cid), e)

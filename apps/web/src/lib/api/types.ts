@@ -199,7 +199,8 @@ export interface Colaborador {
 export interface ResumoEfetivo {
   total: number; ativos: number; em_mobilizacao: number; sem_equipe: number; fora_do_ultimo_arquivo: number;
   por_situacao: Partial<Record<SituacaoEfetivo, number>>; por_empresa: Record<string, number>;
-  desmobilizados_em_equipe: string[]; funcoes_sem_depara: number;
+  desmobilizados_em_equipe: string[]; desmobilizados_em_equipe_total?: number; desmobilizados_em_equipe_ids?: number[];
+  desmobilizados_encarregando?: string[]; funcoes_sem_depara: number;
   ultima_importacao: { arquivo: string; em: string; resumo: Record<string, unknown> } | null;
 }
 export interface FuncaoDePara { funcao_chave: string; funcao: string; total: number; ativos: number; recurso: string | null; ignorar: boolean; definido: boolean; criada_na_obra?: boolean; sugestao: string | null }
