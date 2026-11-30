@@ -83,7 +83,7 @@ Depois rode *App nativo* (Run workflow) e baixe o artifact `malhet-campo-play-aa
 |---|---|---|
 | Informações pessoais › Nome, E-mail | conta e efetivo da obra | sim |
 | Informações pessoais › IDs de usuário | matrícula e crachá | sim |
-| Fotos e vídeos › Fotos | fotos de campo; foto do rosto na assinatura | fotos de campo sim; rosto **opcional** (aceite LGPD) |
+| Fotos e vídeos › Fotos | fotos de campo (câmera ou galeria com data/hora da câmera); foto do rosto na assinatura; foto da liderança no organograma | fotos de campo sim; rosto e liderança **opcionais** (consentimento) |
 | Local › Local exato | coordenadas no momento da assinatura | **opcional** (aceite LGPD) |
 | Saúde e condicionamento › Informações de saúde | resultado do ASO (apto/inapto) e do etilômetro | sim (obrigação legal de SST) |
 | Informações pessoais › Outras (biométricas) | descritor facial (sem a foto) | **opcional** (consentimento) |

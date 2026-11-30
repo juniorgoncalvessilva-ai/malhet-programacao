@@ -39,10 +39,13 @@ export default function OrganogramaPage() {
   const funcaoPorNome = useMemo(() => {
     const m = new Map<string, string>();
     const k = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
-    for (const p of efetivo.data ?? []) if (p.funcao) m.set(k(p.nome), p.funcao);
-    return { m, k };
+    const ids = new Map<string, number>();
+    for (const p of efetivo.data ?? []) { if (p.funcao) m.set(k(p.nome), p.funcao); ids.set(k(p.nome), p.id); }
+    return { m, k, ids };
   }, [efetivo.data]);
   const funcaoDe = (nome: string | null) => (nome ? funcaoPorNome.m.get(funcaoPorNome.k(nome)) ?? null : null);
+  // spec 157: a pessoa do efetivo (para a foto do líder), pelo nome sem o número do crachá
+  const pessoaDe = (nome: string | null) => (nome ? funcaoPorNome.ids.get(funcaoPorNome.k(nome.replace(/^\s*\d+\s*::\s*/, ''))) ?? null : null);
   const [editar, setEditar] = useState(false);
   const [sel, setSel] = useState<Map<string, PessoaRef>>(new Map());
   const [eqSel, setEqSel] = useState<Set<number>>(new Set());
@@ -182,7 +185,7 @@ export default function OrganogramaPage() {
         {vista === 'frente' && <p className="text-[12.5px] text-m-text-muted">Gerente → dono do setor → responsável → supervisor → frente de trabalho → área → equipes. A frente da equipe vem do cadastro em <Link href="/app/equipes" className="font-semibold text-m-accent underline">Equipes</Link>; sem ela, da área onde a equipe está na programação mais recente.</p>}
         {org.isLoading && <Carregando />}
         {!org.isLoading && !raiz && <p className="text-sm text-m-text-muted">Ninguém no organograma para essa busca ou visibilidade.</p>}
-        {raiz && vista === 'gerencial' && <OrganogramaGerencial raiz={raiz} titulo="Organograma gerencial" funcaoDe={funcaoDe} />}
+        {raiz && vista === 'gerencial' && <OrganogramaGerencial raiz={raiz} titulo="Organograma gerencial" funcaoDe={funcaoDe} pessoaDe={pessoaDe} />}
         {raiz && vista !== 'gerencial' && <OrganogramaArvore key={vista} chaveBusca={`${q}|${JSON.stringify(filtro)}`} edicao={edicao} porFrente={vista === 'frente'} raiz={raiz} ariaLabel="Organograma da obra" expandirTudo={!!q} tituloExportacao={vista === 'frente' ? 'Organograma por frente de trabalho' : 'Organograma por setor'} cores={org.data?.cores}
           acoes={<Link href="/app/efetivo/setores" className="inline-flex h-8 items-center gap-1.5 rounded-full border border-m-stroke bg-m-surface-raised px-3 text-[12.5px] font-medium text-m-text-primary hover:bg-m-surface-hover"><Palette size={14} /> Setores e cores</Link>} />}
       </Painel>

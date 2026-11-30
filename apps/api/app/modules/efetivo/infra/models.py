@@ -139,3 +139,18 @@ class SubsetorObraModel(Base):
     cor: Mapped[str | None] = mapped_column(String(9))  # sem cor: herda a do setor
     ordem: Mapped[int] = mapped_column(Integer, default=0)
     responsavel_id: Mapped[int | None] = mapped_column(ForeignKey("colaborador.id", ondelete="SET NULL"))
+
+
+class FotoLiderModel(Base):
+    """Foto do líder no organograma gerencial (spec 157). Só com a autorização da pessoa registrada (quem declarou e
+    quando); o arquivo é sensível — fica no servidor, nunca vai à nuvem. Uma por pessoa."""
+
+    __tablename__ = "efetivo_foto_lider"
+    __table_args__ = (UniqueConstraint("obra_id", "colaborador_id", name="uq_foto_lider"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    obra_id: Mapped[int] = mapped_column(ForeignKey("obra.id", ondelete="CASCADE"), index=True)
+    colaborador_id: Mapped[int] = mapped_column(ForeignKey("colaborador.id", ondelete="CASCADE"), index=True)
+    arquivo_id: Mapped[int] = mapped_column(ForeignKey("arquivo.id", ondelete="RESTRICT"))
+    autorizacao: Mapped[str] = mapped_column(Text)
+    autorizado_por: Mapped[str] = mapped_column(String(80))
+    autorizado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

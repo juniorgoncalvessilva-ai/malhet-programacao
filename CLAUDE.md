@@ -115,6 +115,8 @@ gargalo · base PRAZO/CAPACIDADE · emitir.
   "Agrupar por" setor/disciplina/setor + disciplina e alocação pelo dropdown (`PUT /equipes/alocacao/setor`, uma ou as selecionadas).
   Spec 156: gerencial "vivo" (`lib/efetivo/gerencial.ts::montarGerencial`, `presencaDe`): Árvore (cotovelos CSS, recolher) | Colunas
   por setor | Mapa do efetivo (bloco ∝ pessoas, cor do setor ou da presença de hoje); cartões com pessoas, equipes e presença do ramo.
+  Spec 157: foto do líder (`efetivo_foto_lider`, `application/foto_lider.py`, `/efetivo/fotos-lideres`; só com `autorizado`, arquivo
+  `avatar-lider` sensível, `FotoLider.tsx::AvatarLider/CartaoFotoLider`) e "Tela cheia" no gerencial.
 - Setores da obra (`setor_obra`, responsável do efetivo, cor) e `organograma_config` (responsável geral + cores por
   nível); `equipe.setor_id`. Spec 018. Vista por frente (`?vista=frente`): Obra → Setor (dono) → Frente (local) → Área →
   Equipe; frente da equipe = `equipe.frente_codigo` (área/local) ou a área da programação mais recente
@@ -172,6 +174,8 @@ gargalo · base PRAZO/CAPACIDADE · emitir.
   (spec 122): lápis em cada foto ainda não enviada (`TirarFotos` e `FotosAtividade`) abre o Excalidraw (`MarcarFoto` →
   `MarcarFotoEditor`, carregado só ao tocar; foto travada no fundo, traço vermelho) e devolve a foto do mesmo tamanho marcada
   (o carimbo entra depois, no envio). Fontes em `public/excalidraw` (`scripts/copiar-excalidraw.mjs`, fora do git, SW guarda).
+  Galeria (spec 157): "Galeria" no `TirarFotos` e no `/encarregado` → `fotoDaGaleria` (`lib/fotos/exif.ts::dataDaFoto`: só a
+  data/hora da câmera no EXIF; sem ela, "não pode ser registrada" e não entra); carimbo com essa hora + `LINHA_GALERIA` (`origemDaFoto`).
 - Documentos controlados (`documentos/`, spec 123 · ISO 9001:2015 7.5): LDO (`documento`, código do cliente único por obra,
   importar planilha `POST /documentos/ldo`, Excel `GET /documentos/ldo.xlsx`), revisões pelo arquivo (`POST /documentos/revisoes`:
   DWG → DXF no conversor separado `apps/api/conversor/dwg2dxf.mjs` — GPL/LibreDWG, só no servidor, Node copiado na imagem da API —,

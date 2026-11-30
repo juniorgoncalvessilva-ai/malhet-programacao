@@ -1,15 +1,16 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, ChevronUp, HardHat, Minus, Plus, Users } from 'lucide-react';
-import { type ReactNode, useMemo, useRef, useState } from 'react';
+import { ChevronDown, ChevronUp, HardHat, Maximize2, Minimize2, Minus, Plus, Users } from 'lucide-react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Calculado } from '@/components/Obra/Calculado';
 import { ExportarOrganograma } from '@/components/Obra/ExportarOrganograma';
+import { AvatarLider, CartaoFotoLider, ProvedorFotos, useFotosLideres } from '@/components/Obra/FotoLider';
 import { Chip, Indicador } from '@/components/Obra/ui';
 import { useApi } from '@/hooks/programacao/useApi';
 import type { NoOrganograma } from '@/lib/api/types';
 import {
-  corPresenca, type EquipeRef, type GrupoG, iniciais, memoriaContagem, memoriaPresenca, montarGerencial, pctDe, type Presente,
+  corPresenca, type EquipeRef, type GrupoG, memoriaContagem, memoriaPresenca, montarGerencial, pctDe, type Presente,
   presencaDe, type RamoG, semCracha,
 } from '@/lib/efetivo/gerencial';
 import { useObra } from '@/lib/obra/ObraProvider';
@@ -50,14 +51,7 @@ function gruposDoRamo(r: RamoG): GrupoG[] {
   return [...m.values()].sort((a, b) => b.pessoas - a.pessoas);
 }
 
-function Avatar({ nome, cor, tam = 40, claro = false }: { nome: string | null; cor: string; tam?: number; claro?: boolean }) {
-  return (
-    <span aria-hidden="true" className="grid shrink-0 place-items-center rounded-full font-semibold"
-      style={{ width: tam, height: tam, fontSize: tam * 0.38, background: claro ? 'rgba(255,255,255,.14)' : tinta(cor, 14), color: claro ? '#fff' : cor, border: `2px solid ${claro ? 'rgba(255,255,255,.7)' : cor}` }}>
-      {iniciais(nome)}
-    </span>
-  );
-}
+const Avatar = AvatarLider;
 
 function BarraPresenca({ p, data, chave, titulo, claro = false }: { p: Presente | null; data: string; chave: string; titulo: string; claro?: boolean }) {
   if (!p) return <span className={`text-[10.5px] ${claro ? 'text-white/70' : 'text-[#6B7280]'}`}>sem leitura hoje</span>;
@@ -168,10 +162,31 @@ const CSS_ARVORE = `
 .og-exportando .og-acao{display:none !important}
 `;
 
-export function OrganogramaGerencial({ raiz, funcaoDe, titulo }: { raiz: NoOrganograma; funcaoDe: (nome: string | null) => string | null; titulo: string }) {
+export function OrganogramaGerencial({ raiz, funcaoDe, pessoaDe, titulo }: {
+  raiz: NoOrganograma; funcaoDe: (nome: string | null) => string | null; pessoaDe: (nome: string | null) => number | null; titulo: string;
+}) {
   const api = useApi();
-  const { obra } = useObra();
+  const { obra, pode } = useObra();
   const area = useRef<HTMLDivElement>(null);
+  const tela = useRef<HTMLDivElement>(null);
+  const [cheia, setCheia] = useState(false);
+  const fotos = useFotosLideres();
+  const [comFotos, setComFotos] = useState(() => ler('malhet.gerencial.fotos', ['sim', 'nao'] as const, 'sim') === 'sim');
+  const [fotoDe, setFotoDe] = useState<string | null>(null);
+  const versao = useMemo(() => new Map((fotos.data ?? []).map((f) => [f.colaborador_id, f.versao])), [fotos.data]);
+  const podeFoto = pode('planejador');
+  useEffect(() => {
+    const saiu = () => { if (!document.fullscreenElement) setCheia(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.fullscreenElement) setCheia(false); };
+    document.addEventListener('fullscreenchange', saiu); window.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('fullscreenchange', saiu); window.removeEventListener('keydown', esc); };
+  }, []);
+  const alternarCheia = async () => {
+    if (cheia) { setCheia(false); if (document.fullscreenElement) await document.exitFullscreen().catch(() => undefined); return; }
+    setCheia(true); // a visão cobre a página; no iPhone (sem tela cheia do navegador) fica só isso
+    // a página inteira em tela cheia (não só o organograma): memória, confirmar e o cartão da foto abrem por cima
+    await document.documentElement.requestFullscreen?.().catch(() => undefined);
+  };
   const [arranjo, setArranjo] = useState<Arranjo>(() => ler('malhet.gerencial.arranjo', ['arvore', 'colunas', 'mapa'] as const, 'arvore'));
   const [detalhe, setDetalhe] = useState<Detalhe>(() => ler('malhet.gerencial.detalhe', ['lideres', 'grupos', 'equipes'] as const, 'grupos'));
   const [corMapa, setCorMapa] = useState<'setor' | 'presenca'>(() => ler('malhet.gerencial.cor', ['setor', 'presenca'] as const, 'setor'));
@@ -367,7 +382,8 @@ export function OrganogramaGerencial({ raiz, funcaoDe, titulo }: { raiz: NoOrgan
   );
 
   return (
-    <div className="flex flex-col gap-3">
+    <ProvedorFotos value={{ mostrar: comFotos, idDe: pessoaDe, versao, editar: podeFoto ? setFotoDe : null }}>
+    <div ref={tela} className={cheia ? 'fixed inset-0 z-[70] flex flex-col gap-3 overflow-auto bg-m-surface-base p-4' : 'flex flex-col gap-3'}>
       <style>{CSS_ARVORE}</style>
       {indicadores}
       <div className="flex flex-wrap items-center gap-2">
@@ -395,6 +411,10 @@ export function OrganogramaGerencial({ raiz, funcaoDe, titulo }: { raiz: NoOrgan
             Presença de hoje
           </label>
         )}
+        <label className="inline-flex h-8 items-center gap-1.5 text-[12.5px] text-m-text-secondary" title="Fotos dos líderes que autorizaram; os outros ficam com as iniciais">
+          <input type="checkbox" checked={comFotos} onChange={(e) => { setComFotos(e.target.checked); gravar('malhet.gerencial.fotos', e.target.checked ? 'sim' : 'nao'); }} />
+          Fotos{fotos.data?.length ? ` (${fotos.data.length})` : ''}
+        </label>
         <span className="ml-auto flex flex-wrap items-center gap-1.5">
           {arranjo === 'arvore' && (
             <>
@@ -407,11 +427,14 @@ export function OrganogramaGerencial({ raiz, funcaoDe, titulo }: { raiz: NoOrgan
             <button type="button" className="min-w-[46px] text-[12px] tabular-nums" onClick={() => setZoom(1)} title="100%">{Math.round(zoom * 100)}%</button>
             <button type="button" aria-label="Aumentar" className="grid h-8 w-8 place-items-center" onClick={() => setZoom((z) => Math.min(1.6, +(z + 0.1).toFixed(2)))}><Plus size={14} /></button>
           </span>
+          <button type="button" className={botao} onClick={() => void alternarCheia()} aria-pressed={cheia}>
+            {cheia ? <><Minimize2 size={14} /> Sair da tela cheia</> : <><Maximize2 size={14} /> Tela cheia</>}
+          </button>
           <ExportarOrganograma className={botao} alvo={() => area.current} tituloPadrao={titulo} pessoas={raiz.qtd}
             preparar={() => { const el = area.current; el?.classList.add('og-exportando'); return () => el?.classList.remove('og-exportando'); }} />
         </span>
       </div>
-      <div className="overflow-auto rounded-m-md border border-m-stroke-subtle bg-white" role="img" aria-label="Organograma gerencial da obra">
+      <div className={`overflow-auto rounded-m-md border border-m-stroke-subtle bg-white ${cheia ? 'min-h-0 flex-1' : ''}`} role="img" aria-label="Organograma gerencial da obra">
         <div style={{ zoom }}>
           <div ref={area} className="mx-auto w-max bg-white px-6 pb-8 pt-5 text-[#0B2A5B]">
             {arranjo === 'arvore' && <div className="og-arvore"><ul>{noArvore(g.raiz)}</ul></div>}
@@ -438,7 +461,16 @@ export function OrganogramaGerencial({ raiz, funcaoDe, titulo }: { raiz: NoOrgan
           </div>
         </div>
       </div>
-      <p className="text-[12px] text-m-text-muted">Cada número conta as pessoas distintas do ramo, com quem lidera; a presença soma as equipes do ramo. Sem foto: o Malhet não guarda foto dos colaboradores; o círculo leva as iniciais.</p>
+      {!cheia && (
+        <p className="text-[12px] text-m-text-muted">
+          Cada número conta as pessoas distintas do ramo, com quem lidera; a presença soma as equipes do ramo. Foto só de quem autorizou
+          (fica registrado quem declarou e quando; sai a qualquer momento){podeFoto ? ' — toque no círculo para pôr ou trocar' : ''}; sem foto, o círculo leva as iniciais.
+        </p>
+      )}
+      {fotoDe && pessoaDe(fotoDe) != null && (
+        <CartaoFotoLider nome={fotoDe} id={pessoaDe(fotoDe)!} info={fotos.data?.find((f) => f.colaborador_id === pessoaDe(fotoDe))} onFechar={() => setFotoDe(null)} />
+      )}
     </div>
+    </ProvedorFotos>
   );
 }

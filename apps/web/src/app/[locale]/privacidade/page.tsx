@@ -65,7 +65,10 @@ export default function PrivacidadePage() {
             <li><b>Saúde e segurança do trabalho</b>: do ASO guardamos só o tipo, as datas e o resultado (apto/inapto) — nunca
               diagnóstico ou CID —, os treinamentos realizados e os resultados de testes de etilômetro.</li>
             <li><b>Registros de campo</b>: fotos e textos de atividades, ocorrências, restrições, auditorias e planos de ação,
-              com data, hora e frente de serviço.</li>
+              com data, hora e frente de serviço. Foto escolhida na galeria só entra com a data e a hora gravadas pela câmera
+              no próprio arquivo; os demais dados do arquivo (como o local) não são guardados.</li>
+            <li><b>Foto da liderança no organograma</b> (opcional): só de quem autorizou, com o registro de quem declarou a
+              autorização e quando; a pessoa pode pedir para tirá-la a qualquer momento e ela é apagada.</li>
             <li><b>Diagnóstico de erros</b>: quando algo falha no app, ele envia à equipe Malhet a tela e a ação em que
               falhou, a mensagem técnica, a versão, o tipo de aparelho e navegador, a obra e a conta de quem estava usando
               (para podermos responder). Antes de guardar, e-mails, documentos, telefones e números longos (matrícula,
@@ -89,6 +92,7 @@ export default function PrivacidadePage() {
             <li>Diagnóstico de erros: corrigir falhas e manter o app funcionando — legítimo interesse, art. 7º, IX.</li>
             <li>Cumprir obrigações legais de saúde e segurança do trabalho (NR-7, NR-1 e normas de treinamento) — art. 7º, II
               e art. 11, II, “a”.</li>
+            <li>Foto da liderança no organograma: <b>consentimento</b> da pessoa (art. 7º, I), revogável a qualquer momento.</li>
             <li>Descritor facial, foto na assinatura e localização: <b>consentimento</b> específico por finalidade, que pode
               ser recusado ou revogado a qualquer momento sem impedir o trabalho (há outros meios: crachá ou código) — art.
               11, I. Ao revogar, o descritor facial é apagado.</li>
@@ -102,7 +106,7 @@ export default function PrivacidadePage() {
               (relatórios de programação, segurança e indicadores).</li>
             <li>Com o sistema de apontamento da obra (Simova), quando integrado: programação, equipes, nomes e crachás.</li>
             <li>Com o serviço de armazenamento em nuvem escolhido pela obra (Google Drive, OneDrive ou Dropbox) apenas para
-              documentos e fotos de campo. <b>Dados sensíveis</b> (descritor facial, fotos de assinatura e coordenadas)
+              documentos e fotos de campo. <b>Dados sensíveis</b> (descritor facial, fotos de assinatura, fotos da liderança e coordenadas)
               <b> não vão para a nuvem de terceiros</b>.</li>
             <li>Com autoridades, quando exigido por lei.</li>
           </ul>

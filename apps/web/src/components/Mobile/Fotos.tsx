@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { Camera, Download, Lock, Type, X } from 'lucide-react';
+import { Camera, Download, Images, Lock, Type, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
@@ -9,6 +9,7 @@ import { useApi } from '@/hooks/programacao/useApi';
 import { useLogo, useMarcaObra } from '@/components/Obra/LogosObra';
 import { BotaoMarcar } from '@/components/Mobile/MarcarFoto';
 import { useObraOpcional } from '@/lib/obra/ObraProvider';
+import { dataDaFoto, SEM_DATA } from '@/lib/fotos/exif';
 import { emAppNativo } from '@/lib/presenca/leitores';
 
 /** Reduz a foto no próprio celular (lado maior 1600 px, JPEG 0,8) antes de enviar: menos dados móveis. */
@@ -26,6 +27,25 @@ export async function reduzirFoto(arq: File, maior = 1600): Promise<Blob> {
 
 /** Momento em que cada foto foi tirada/escolhida (para o carimbo de data e hora). */
 export const momentoDaFoto = new WeakMap<Blob, Date>();
+/** Foto escolhida na galeria (spec 157): o carimbo diz que a data e a hora são as do registro da foto. */
+export const origemDaFoto = new WeakMap<Blob, 'galeria'>();
+export const LINHA_GALERIA = 'GALERIA · data e hora do registro da foto';
+
+/**
+ * Foto da galeria (spec 157): vale só com a data e a hora em que foi tirada gravadas no arquivo (EXIF da câmera). Sem
+ * elas, avisa que não pode ser registrada (sem rastreabilidade) e devolve null. Com elas, a foto reduzida leva esse momento
+ * para o carimbo — não o de agora.
+ */
+export async function fotoDaGaleria(arq: File): Promise<Blob | null> {
+  const quando = await dataDaFoto(arq); // antes de reduzir: a redução apaga o EXIF
+  if (!quando) { toast.error(SEM_DATA, { duration: 9000 }); return null; }
+  if (quando.getTime() > Date.now() + 10 * 60000) { toast.error('A data gravada na foto está no futuro: confira o relógio do aparelho que fotografou. A foto não pode ser registrada.', { duration: 9000 }); return null; }
+  try {
+    const b = await reduzirFoto(arq);
+    momentoDaFoto.set(b, quando); origemDaFoto.set(b, 'galeria');
+    return b;
+  } catch { toast.error('Não consegui ler a foto'); return null; }
+}
 /**
  * Logo da empresa (contratada, da Marca da obra) que entra no carimbo de toda foto (spec 120). Fica guardada no aparelho
  * por obra, reduzida, para carimbar também sem internet.
@@ -106,7 +126,9 @@ export async function carimbarFoto(foto: Blob, linhas: string[], quando = moment
     ctx.drawImage(img, 0, 0);
     const base = Math.max(14, Math.round(Math.min(c.width, c.height) * 0.034));
     const pad = Math.round(base * 0.8);
-    const textos = [{ t: dataHoraBR(quando), px: Math.round(base * 1.45), peso: 700 }, ...linhas.filter(Boolean).map((t) => ({ t, px: base, peso: 600 }))];
+    const textos = [{ t: dataHoraBR(quando), px: Math.round(base * 1.45), peso: 700 },
+      ...(origemDaFoto.has(foto) ? [{ t: LINHA_GALERIA, px: base, peso: 700 }] : []), // spec 157: fixa, não se edita
+      ...linhas.filter(Boolean).map((t) => ({ t, px: base, peso: 600 }))];
     const alt = textos.reduce((s, x) => s + x.px * 1.3, 0) + pad * 2;
     const grad = ctx.createLinearGradient(0, c.height - alt * 1.4, 0, c.height);
     grad.addColorStop(0, 'rgba(0,0,0,0)'); grad.addColorStop(0.3, 'rgba(0,0,0,0.55)'); grad.addColorStop(1, 'rgba(0,0,0,0.7)');
@@ -223,12 +245,26 @@ export function TirarFotos({ fotos, onChange, rotulo = 'Foto da frente', dica = 
   const base = carimbo ? [...carimbo.filter(Boolean), ...(obraNome && !carimbo.includes(obraNome) ? [obraNome] : [])] : [];
   useLogoNoCarimbo(); // toda tela que tira foto já tem a logo pronta para o carimbo
   useEffect(() => { const u = fotos.map((f) => URL.createObjectURL(f)); setUrls(u); return () => u.forEach((x) => URL.revokeObjectURL(x)); }, [fotos]);
+  const galeria = useRef<HTMLInputElement>(null);
   return (
     <div className="flex flex-col gap-2">
-      <button type="button" onClick={() => ref.current?.click()} className="flex min-h-[56px] items-center gap-3 rounded-[14px] border border-dashed border-m-stroke-strong px-3.5 text-left">
-        <Camera size={22} className="shrink-0 text-m-accent" aria-hidden="true" />
-        <span className="flex flex-col"><span className="text-[14px] font-medium leading-5">{rotulo}{fotos.length ? ` · ${fotos.length}` : ''}</span><span className="text-[12px] leading-4 text-m-text-muted">{dica}</span></span>
-      </button>
+      <div className="flex gap-2">
+        <button type="button" onClick={() => ref.current?.click()} className="flex min-h-[56px] min-w-0 flex-1 items-center gap-3 rounded-[14px] border border-dashed border-m-stroke-strong px-3.5 text-left">
+          <Camera size={22} className="shrink-0 text-m-accent" aria-hidden="true" />
+          <span className="flex min-w-0 flex-col"><span className="text-[14px] font-medium leading-5">{rotulo}{fotos.length ? ` · ${fotos.length}` : ''}</span><span className="text-[12px] leading-4 text-m-text-muted">{dica}</span></span>
+        </button>
+        <button type="button" onClick={() => galeria.current?.click()} title="Da galeria: vale a data e a hora gravadas na foto"
+          className="flex min-h-[56px] shrink-0 flex-col items-center justify-center rounded-[14px] border border-dashed border-m-stroke-strong px-3 text-[12px] font-medium text-m-text-secondary">
+          <Images size={20} className="text-m-accent" aria-hidden="true" />Galeria
+        </button>
+      </div>
+      <input ref={galeria} type="file" accept="image/*" multiple className="sr-only" aria-label={`${rotulo} da galeria`}
+        onChange={async (e) => {
+          const arqs = [...(e.target.files ?? [])]; e.target.value = '';
+          const novas: Blob[] = [];
+          for (const a of arqs) { const b = await fotoDaGaleria(a); if (b) novas.push(b); }
+          if (novas.length) onChange([...fotos, ...novas]);
+        }} />
       <input ref={ref} type="file" accept="image/*" capture="environment" className="sr-only" aria-label={rotulo}
         onChange={async (e) => {
           const arq = e.target.files?.[0]; e.target.value = '';
@@ -246,7 +282,7 @@ export function TirarFotos({ fotos, onChange, rotulo = 'Foto da frente', dica = 
               <img src={u} alt={`Foto ${k + 1}`} className="h-16 w-16 rounded-[10px] object-cover" />
               {carimbo && (
                 <span className="absolute inset-x-0 bottom-0 truncate rounded-b-[10px] bg-black/60 px-1 text-[8px] font-semibold leading-3 text-[#FFD54F]">
-                  {dataHoraBR(momentoDaFoto.get(fotos[k]) ?? new Date())}
+                  {origemDaFoto.has(fotos[k]) ? 'GAL ' : ''}{dataHoraBR(momentoDaFoto.get(fotos[k]) ?? new Date())}
                 </span>
               )}
               <BotaoMarcar foto={fotos[k]} onMarcada={(b) => onChange(fotos.map((f, j) => (j === k ? b : f)))} className="absolute -left-2 -top-2" />

@@ -1,13 +1,14 @@
 """Efetivo e mobilização: importação semanal, equipes montadas pelo efetivo, de-para de funções e organograma."""
 from datetime import date
 
-from fastapi import APIRouter, Depends, File, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.auth import ContextoObra, ler, planejar
 from app.core.db import get_session
+from app.modules.efetivo.application import foto_lider
 from app.modules.efetivo.application.importar_efetivo import importar_efetivo
 from app.modules.efetivo.domain.efetivo import EMPRESA_PROPRIA, Situacao, chave_texto, sugerir_recurso
 from app.modules.efetivo.domain.organograma import (
@@ -873,3 +874,30 @@ def salvar_config(d: ConfigIn, s: Session = Depends(get_session), c: ContextoObr
     s.flush()
     return {"responsavel_geral": _ref(s.get(ColaboradorModel, cfg.responsavel_id) if cfg.responsavel_id else None),
             "cores": _cores(cfg)}
+
+
+# ---- foto do líder no organograma gerencial (spec 157) ----
+@router.get("/fotos-lideres")
+def fotos_lideres(s: Session = Depends(get_session), c: ContextoObra = Depends(ler)):
+    """Quem da liderança tem foto (com a autorização registrada); `versao` muda quando a foto é trocada."""
+    return foto_lider.listar(s, c.obra_id)
+
+
+@router.get("/fotos-lideres/{colaborador_id}")
+def foto_do_lider(colaborador_id: int, mini: bool = False, s: Session = Depends(get_session), c: ContextoObra = Depends(ler)):
+    dados, mime = foto_lider.abrir(s, c.obra_id, colaborador_id, mini)
+    return Response(dados, media_type=mime, headers={"Cache-Control": "private, max-age=86400"})
+
+
+@router.post("/fotos-lideres/{colaborador_id}", status_code=201)
+def enviar_foto_lider(colaborador_id: int, autorizado: bool = Form(False), arquivo: UploadFile = File(...),
+                      s: Session = Depends(get_session), c: ContextoObra = Depends(planejar)):
+    """Foto do líder: só com a declaração de que a pessoa autorizou (fica registrado quem declarou e quando)."""
+    dados = arquivo.file.read(4 * 1024 * 1024)
+    f = foto_lider.guardar(s, c.obra_id, colaborador_id, dados, arquivo.content_type or "", autorizado, c.usuario.id)
+    return {"colaborador_id": f.colaborador_id, "versao": f.arquivo_id}
+
+
+@router.delete("/fotos-lideres/{colaborador_id}", status_code=204)
+def apagar_foto_lider(colaborador_id: int, s: Session = Depends(get_session), c: ContextoObra = Depends(planejar)):
+    foto_lider.apagar(s, c.obra_id, colaborador_id)

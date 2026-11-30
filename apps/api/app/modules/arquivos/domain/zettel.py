@@ -48,6 +48,7 @@ TIPOS = {
     "relatorio": ("70-relatorios", "RELATORIO"),
     "programacao": ("10-programacoes", "PROG"),
     "modelo-apresentacao": ("80-modelos", "MODELO"),  # spec 104: modelo .pptx das apresentações da contratada
+    "avatar-lider": ("90-pessoas", "LIDER"),  # spec 157: foto do líder no organograma (sensível: só no servidor)
 }
 
 EXTENSOES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf",

@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import { Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { momentoDaFoto, textoDaFoto } from '@/components/Mobile/Fotos';
+import { momentoDaFoto, origemDaFoto, textoDaFoto } from '@/components/Mobile/Fotos';
 
 // o Excalidraw é pesado: só carrega quando a pessoa toca em "Marcar" (e o service worker guarda para usar offline)
 const Editor = dynamic(() => import('./MarcarFotoEditor'), {
@@ -30,6 +30,7 @@ export function BotaoMarcar({ foto, onMarcada, className = '' }: { foto: Blob; o
           if (quando) momentoDaFoto.set(b, quando);
           const texto = textoDaFoto.get(foto); // spec 145: o texto editado acompanha a foto marcada
           if (texto) textoDaFoto.set(b, texto);
+          if (origemDaFoto.has(foto)) origemDaFoto.set(b, origemDaFoto.get(foto)!); // spec 157: foto da galeria continua marcada como tal
           setAberto(false);
           onMarcada(b);
         }} />,
