@@ -107,6 +107,8 @@ gargalo · base PRAZO/CAPACIDADE · emitir.
   que muda (`PortalLider/Emociograma.tsx::Rosto`), assina pelo rosto (na tela sem biometria), um por dia (`emociograma_registro`).
   SSMA: `/app/emociograma` (lista com assinatura, Excel, "Ruim" e marcos 25–100% notificam); indicador agregado para todos
   (`/emociograma/indicador`, grupos < 3 em "Outros", `PainelIndicador`, cartão em `/m/indicadores`).
+  QR code dos endereços pela matrícula (spec 159, `Obra/QrAcesso.tsx`): cartaz A4 com logo/cor da obra, baixar PNG e imprimir, em
+  Acesso dos líderes (encarregado, apontador) e no Emociograma.
 - Organograma: `components/Obra/OrganogramaArvore.tsx` (recolher por nível, folhas empilhadas, zoom/arrastar/tela cheia).
   Quadro de totais no fim da planilha do efetivo é ignorado (`e_quadro_de_totais`). Spec 017. Editar equipes pelo
   organograma (`EdicaoOrganograma`; `POST/DELETE /equipes/{id}/membros`, mover com `de_equipe_id`). Spec 049. Arrastar e

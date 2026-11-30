@@ -8,6 +8,7 @@ import { PainelIndicador } from '@/components/Emociograma/PainelIndicador';
 import { Calculado } from '@/components/Obra/Calculado';
 import { useConfirmar } from '@/components/Obra/Confirmar';
 import { Carregando } from '@/components/Obra/Esqueleto';
+import { QrAcesso } from '@/components/Obra/QrAcesso';
 import { Botao, Cabecalho, Campo, Chip, Indicador, Painel, Tabela } from '@/components/Obra/ui';
 import { useApi } from '@/hooks/programacao/useApi';
 import { ApiError } from '@/lib/api/client';
@@ -64,6 +65,7 @@ export default function EmociogramaPage() {
           <Link2 size={16} className="text-m-accent" aria-hidden="true" />
           <code className="min-w-0 flex-1 break-all text-[13px] text-m-text-primary">{endereco}</code>
           <Botao variante="secundario" onClick={() => navigator.clipboard.writeText(mensagem).then(() => toast.success('Mensagem com o endereço copiada'))}><Copy size={16} /> Copiar mensagem</Botao>
+          <QrAcesso link={endereco} titulo="Emociograma" chamada="Como você está hoje? Leva menos de um minuto" arquivo={`qr-emociograma-${obra?.codigo ?? 'obra'}`} />
           <a href={`https://wa.me/?text=${encodeURIComponent(mensagem)}`} target="_blank" rel="noreferrer"
             className="inline-flex h-10 items-center gap-2 rounded-full bg-m-accent-strong px-4 text-[13px] font-semibold text-m-on-accent"><MessageCircle size={16} /> Enviar no WhatsApp</a>
         </div>

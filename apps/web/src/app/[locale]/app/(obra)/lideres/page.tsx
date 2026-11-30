@@ -9,6 +9,7 @@ import { useConfirmar } from '@/components/Obra/Confirmar';
 import { LinhasCarregando } from '@/components/Obra/Esqueleto';
 import { MultiSelecao } from '@/components/Obra/MultiSelecao';
 import { PedidosEquipe } from '@/components/Obra/PedidosEquipe';
+import { QrAcesso } from '@/components/Obra/QrAcesso';
 import { Botao, Cabecalho, Indicador, Painel, Pilula, Tabela, td } from '@/components/Obra/ui';
 import { useEfetivo } from '@/hooks/programacao/planejamento';
 import { useEquipes } from '@/hooks/programacao/queries';
@@ -78,6 +79,7 @@ export default function LideresPage() {
             <Link2 size={16} className="text-m-accent" aria-hidden="true" />
             <code className="min-w-0 flex-1 break-all text-[13px] text-m-text-primary">{link}</code>
             <Botao variante="secundario" onClick={() => navigator.clipboard.writeText(mensagem).then(() => toast.success('Mensagem com o endereço copiada'))}><Copy size={16} /> Copiar mensagem</Botao>
+            <QrAcesso link={link} titulo="Minha equipe" chamada="Confira quem está na sua equipe e avise quem saiu ou chegou" arquivo={`qr-encarregado-${obra?.codigo ?? 'obra'}`} />
             <a href={`https://wa.me/?text=${encodeURIComponent(mensagem)}`} target="_blank" rel="noreferrer"
               className="inline-flex h-10 items-center gap-2 rounded-full bg-m-accent-strong px-4 text-[13px] font-semibold text-m-on-accent"><MessageCircle size={16} /> Enviar no WhatsApp</a>
           </div>
@@ -96,6 +98,7 @@ export default function LideresPage() {
             <ClipboardCheck size={16} className="text-m-accent" aria-hidden="true" />
             <code className="min-w-0 flex-1 break-all text-[13px] text-m-text-primary">{linkAp}</code>
             <Botao variante="secundario" onClick={() => navigator.clipboard.writeText(mensagemAp).then(() => toast.success('Mensagem do apontador copiada'))}><Copy size={16} /> Copiar mensagem</Botao>
+            <QrAcesso link={linkAp} titulo="Apontador" chamada="Presença das equipes, equipamentos, fotos e produção pelo celular" arquivo={`qr-apontador-${obra?.codigo ?? 'obra'}`} />
             <a href={`https://wa.me/?text=${encodeURIComponent(mensagemAp)}`} target="_blank" rel="noreferrer"
               className="inline-flex h-10 items-center gap-2 rounded-full bg-m-accent-strong px-4 text-[13px] font-semibold text-m-on-accent"><MessageCircle size={16} /> Enviar no WhatsApp</a>
           </div>
