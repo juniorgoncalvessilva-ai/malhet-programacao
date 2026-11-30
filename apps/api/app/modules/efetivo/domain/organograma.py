@@ -224,3 +224,25 @@ def filtrar(no: No, termo: str) -> No | None:
               pessoas=pessoas, filhos=filhos)
     _contar(novo)
     return novo
+
+
+# ---- spec 160: "outro braço" — o item sai da lateral do card do pai, com seta ----
+LADOS_BRACO = ("esquerda", "direita")
+TIPOS_BRACO = ("equipe", "supervisor", "responsavel", "disciplina", "frente")
+
+
+def chave_braco(tipo: str, titulo: str, ref: int | None = None) -> str:
+    """Equipe pela id (o nome pode mudar); líder/disciplina pelo nome."""
+    if tipo == "equipe" and ref:
+        return f"equipe:{ref}"
+    return f"{tipo}:{' '.join((titulo or '').upper().split())}"
+
+
+def validar_braco(chave: str, lado: str | None) -> tuple[str, str | None]:
+    chave = " ".join((chave or "").split())[:200]
+    tipo = chave.split(":", 1)[0]
+    if tipo not in TIPOS_BRACO or ":" not in chave or not chave.split(":", 1)[1]:
+        raise DomainError("só equipes e líderes (responsável, supervisor) podem sair por outro braço", "chave")
+    if lado is not None and lado not in LADOS_BRACO:
+        raise DomainError("lado do braço: esquerda ou direita", "lado")
+    return chave, lado

@@ -125,6 +125,8 @@ gargalo · base PRAZO/CAPACIDADE · emitir.
   por setor | Mapa do efetivo (bloco ∝ pessoas, cor do setor ou da presença de hoje); cartões com pessoas, equipes e presença do ramo.
   Spec 157: foto do líder (`efetivo_foto_lider`, `application/foto_lider.py`, `/efetivo/fotos-lideres`; só com `autorizado`, arquivo
   `avatar-lider` sensível, `FotoLider.tsx::AvatarLider/CartaoFotoLider`) e "Tela cheia" no gerencial.
+  Spec 160: "outro braço" — equipe/líder marcado (modo Editar, seleção Ligação) sai da lateral do card do pai, tracejado com seta
+  (`organograma_config.bracos`, `chave_braco`, `PUT /efetivo/organograma/braco`; `OrganogramaArvore` `linhaBraco`/`bracoLado`).
 - Setores da obra (`setor_obra`, responsável do efetivo, cor) e `organograma_config` (responsável geral + cores por
   nível); `equipe.setor_id`. Spec 018. Vista por frente (`?vista=frente`): Obra → Setor (dono) → Frente (local) → Área →
   Equipe; frente da equipe = `equipe.frente_codigo` (área/local) ou a área da programação mais recente

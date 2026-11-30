@@ -82,8 +82,10 @@ function abertosAte(raiz: NoOrganograma, nivel: number): Set<string> {
  * Árvore do organograma (modelo do Malhet) com ramos recolhíveis, zoom (botões, Ctrl + rolagem, ajustar à tela),
  * arrastar para navegar e tela cheia. Clique numa função para ver as pessoas.
  */
-export function OrganogramaArvore({ raiz, ariaLabel, expandirTudo = false, cores: coresIn, acoes, porFrente = false, edicao, chaveBusca = '', tituloExportacao = 'Organograma da obra' }: {
+export function OrganogramaArvore({ raiz, ariaLabel, expandirTudo = false, cores: coresIn, acoes, porFrente = false, edicao, chaveBusca = '', tituloExportacao = 'Organograma da obra', bracos = {}, onBraco }: {
   raiz: NoOrganograma; ariaLabel: string; expandirTudo?: boolean; cores?: CoresOrganograma; acoes?: React.ReactNode; porFrente?: boolean;
+  /** Spec 160: equipes/líderes que saem da lateral do card do pai ("outro braço") e a marcação (só no modo de edição). */
+  bracos?: Record<string, LadoBraco>; onBraco?: (chave: string, lado: LadoBraco | null) => void;
   edicao?: EdicaoOrganograma; tituloExportacao?: string; chaveBusca?: string; // nova busca reabre a árvore; recarga dos dados (tempo real) mantém o que está aberto
 }) {
   const cores = { ...CORES_PADRAO, ...coresIn };
@@ -259,7 +261,7 @@ export function OrganogramaArvore({ raiz, ariaLabel, expandirTudo = false, cores
           <div ref={conteudo} className={styles.conteudo}
             style={{ transform: `scale(${zoom})`, '--linha': `${esp.linha}px`, '--borda': `${esp.borda}px`, '--linha-cor': esp.cor } as React.CSSProperties}>
             <ul className={styles.arvore} aria-label={ariaLabel}>
-              <Ramo no={raiz} abertos={abertos} alternar={alternar} pessoas={pessoas} alternarPessoas={alternarPessoas} cores={cores} corSetor={null} edicao={edicao} />
+              <Ramo no={raiz} abertos={abertos} alternar={alternar} pessoas={pessoas} alternarPessoas={alternarPessoas} cores={cores} corSetor={null} edicao={edicao} bracos={bracos} onBraco={edicao ? onBraco : undefined} />
             </ul>
           </div>
         </div>
@@ -273,7 +275,17 @@ type PropsRamo = {
   no: NoOrganograma; abertos: Set<string>; alternar: (id: string) => void; pessoas: Set<string>; alternarPessoas: (id: string) => void;
   cores: CoresOrganograma; corSetor: string | null; // cor própria do setor, herdada pelas equipes e funções dele
   edicao?: EdicaoOrganograma;
+  bracos: Record<string, LadoBraco>; onBraco?: (chave: string, lado: LadoBraco | null) => void;
 };
+
+/**
+ * Spec 160 — "outro braço": a equipe ou o líder marcado sai da lateral do card do pai (esquerda ou direita), por uma linha
+ * tracejada com seta, para destacar que pertence a outro braço. A chave é a mesma da API (`domain/organograma.py::chave_braco`).
+ */
+export type LadoBraco = 'esquerda' | 'direita';
+const TIPOS_BRACO = new Set<NoOrganograma['tipo']>(['equipe', 'supervisor', 'responsavel', 'disciplina', 'frente']);
+export const chaveBraco = (no: NoOrganograma) =>
+  no.tipo === 'equipe' && no.ref ? `equipe:${no.ref}` : `${no.tipo}:${no.titulo.toUpperCase().split(/\s+/).filter(Boolean).join(' ')}`;
 
 /** Nomes por coluna dentro da caixa: listas longas viram colunas (a caixa alarga em vez de virar uma tira). */
 const NOMES_POR_COLUNA = 15;
@@ -309,10 +321,27 @@ function Ramo(props: PropsRamo) {
   const empilhar = temFilhos && no.filhos.every((f) => !f.filhos.length);
   // cor própria do setor/disciplina passa para o ramo; disciplina sem cor herda a do setor
   const corFilhos = no.tipo === 'setor' ? no.cor : no.tipo === 'disciplina' ? (no.cor ?? props.corSetor) : props.corSetor;
+  // spec 160: filhos marcados como "outro braço" saem da lateral do card (só quando o ramo está aberto)
+  const lado = (f: NoOrganograma) => (!empilhar && TIPOS_BRACO.has(f.tipo) ? props.bracos[chaveBraco(f)] : undefined);
+  const esq = aberto ? no.filhos.filter((f) => lado(f) === 'esquerda') : [];
+  const dir = aberto ? no.filhos.filter((f) => lado(f) === 'direita') : [];
+  const normais = esq.length || dir.length ? no.filhos.filter((f) => !lado(f)) : no.filhos;
+  const bracoLado = (lista: NoOrganograma[], l: LadoBraco) => (
+    <div className={cn(styles.bracoLado, l === 'esquerda' ? styles.bracoEsq : styles.bracoDir)}>
+      <span className={styles.bracoRotulo} aria-hidden="true">outro braço</span>
+      <ul className={styles.braco} aria-label={`Outro braço (${l})`}>{lista.map((f) => <Ramo key={f.id} {...props} corSetor={corFilhos} no={f} />)}</ul>
+    </div>
+  );
   return (
     <li className={styles.no}>
-      <Caixa {...props} />
-      {temFilhos && aberto && (
+      {esq.length || dir.length ? (
+        <div className={styles.linhaBraco}>
+          <div className={styles.colunaEsq}>{esq.length > 0 && bracoLado(esq, 'esquerda')}</div>
+          <Caixa {...props} />
+          <div className={styles.colunaDir}>{dir.length > 0 && bracoLado(dir, 'direita')}</div>
+        </div>
+      ) : <Caixa {...props} />}
+      {temFilhos && aberto && normais.length > 0 && (
         <>
           <span className={styles.haste} aria-hidden="true" />
           {empilhar
@@ -321,7 +350,7 @@ function Ramo(props: PropsRamo) {
               const coluna = (g: NoOrganograma[]) => <ul className={styles.coluna}>{g.map((f) => <li key={f.id}><Caixa {...props} corSetor={corFilhos} no={f} /></li>)}</ul>;
               return grupos.length === 1 ? coluna(grupos[0]) : <ul>{grupos.map((g) => <li key={g[0].id} className={styles.no}>{coluna(g)}</li>)}</ul>;
             })()
-            : <ul>{no.filhos.map((f) => <Ramo key={f.id} {...props} corSetor={corFilhos} no={f} />)}</ul>}
+            : <ul>{normais.map((f) => <Ramo key={f.id} {...props} corSetor={corFilhos} no={f} />)}</ul>}
         </>
       )}
     </li>
@@ -347,7 +376,7 @@ function lerArrasto(e: React.DragEvent): PessoaRef[] {
   try { return JSON.parse(e.dataTransfer.getData(TIPO_DND) || '[]') as PessoaRef[]; } catch { return []; }
 }
 
-function Caixa({ no, abertos, alternar, pessoas, alternarPessoas, cores, corSetor, edicao }: PropsRamo) {
+function Caixa({ no, abertos, alternar, pessoas, alternarPessoas, cores, corSetor, edicao, bracos, onBraco }: PropsRamo) {
   const aberto = abertos.has(no.id);
   const [incluindo, setIncluindo] = useState<'' | 'pessoa' | 'funcao'>('');
   const [sobre, setSobre] = useState(false);
@@ -374,6 +403,18 @@ function Caixa({ no, abertos, alternar, pessoas, alternarPessoas, cores, corSeto
           <Cartao no={no} />
         </button>
       ) : <Cartao no={no} />}
+      {onBraco && TIPOS_BRACO.has(no.tipo) && (
+        <label data-nao-imprimir className="mt-1 flex items-center gap-1 border-t border-m-stroke-subtle pt-1 text-left text-[11px] text-m-text-secondary"
+          title="Sair da lateral do card de cima (outro braço) em vez da ligação normal por baixo">
+          ligação
+          <select aria-label={`Ligação de ${no.titulo}`} value={bracos[chaveBraco(no)] ?? ''} className="min-w-0 flex-1 rounded-[6px] border border-m-stroke bg-m-surface-field px-1 py-0.5"
+            onChange={(e) => onBraco(chaveBraco(no), (e.target.value || null) as LadoBraco | null)}>
+            <option value="">normal (por baixo)</option>
+            <option value="esquerda">← outro braço (esquerda)</option>
+            <option value="direita">outro braço (direita) →</option>
+          </select>
+        </label>
+      )}
       {edicao && no.tipo === 'equipe' && no.ref && (
         <div data-nao-imprimir className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-m-stroke-subtle pt-1 text-left text-[11px]">
           <label className="inline-flex items-center gap-1 text-m-text-secondary" title="Selecionar a equipe para definir responsável ou supervisor">

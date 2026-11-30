@@ -187,6 +187,7 @@ export default function OrganogramaPage() {
         {!org.isLoading && !raiz && <p className="text-sm text-m-text-muted">Ninguém no organograma para essa busca ou visibilidade.</p>}
         {raiz && vista === 'gerencial' && <OrganogramaGerencial raiz={raiz} titulo="Organograma gerencial" funcaoDe={funcaoDe} pessoaDe={pessoaDe} />}
         {raiz && vista !== 'gerencial' && <OrganogramaArvore key={vista} chaveBusca={`${q}|${JSON.stringify(filtro)}`} edicao={edicao} porFrente={vista === 'frente'} raiz={raiz} ariaLabel="Organograma da obra" expandirTudo={!!q} tituloExportacao={vista === 'frente' ? 'Organograma por frente de trabalho' : 'Organograma por setor'} cores={org.data?.cores}
+          bracos={org.data?.bracos} onBraco={pode('planejador') ? (chave, lado) => { api.put('/efetivo/organograma/braco', { chave, lado }).then(() => toast.success(lado ? `Ligação pelo lado ${lado === 'esquerda' ? 'esquerdo' : 'direito'} (outro braço)` : 'Ligação normal')).catch((e) => toast.error((e as Error).message)); } : undefined}
           acoes={<Link href="/app/efetivo/setores" className="inline-flex h-8 items-center gap-1.5 rounded-full border border-m-stroke bg-m-surface-raised px-3 text-[12.5px] font-medium text-m-text-primary hover:bg-m-surface-hover"><Palette size={14} /> Setores e cores</Link>} />}
       </Painel>
     </>

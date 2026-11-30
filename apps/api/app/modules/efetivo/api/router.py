@@ -705,7 +705,7 @@ def organograma(q: str | None = None, vista: str = "setor", s: Session = Depends
                for st in setores_m]
     raiz = montar_organograma(obra.nome if obra else "Obra", pessoas, setores, geral.nome if geral else None, por_frente)
     vis = filtrar(raiz, q or "")
-    return {"raiz": vis.como_dict() if vis else None, "total": raiz.qtd, "cores": _cores(cfg)}
+    return {"raiz": vis.como_dict() if vis else None, "total": raiz.qtd, "cores": _cores(cfg), "bracos": (cfg.bracos if cfg else None) or {}}
 
 
 # ---- setores da obra e configuração do organograma -----------------------------------------------------
@@ -901,3 +901,25 @@ def enviar_foto_lider(colaborador_id: int, autorizado: bool = Form(False), arqui
 @router.delete("/fotos-lideres/{colaborador_id}", status_code=204)
 def apagar_foto_lider(colaborador_id: int, s: Session = Depends(get_session), c: ContextoObra = Depends(planejar)):
     foto_lider.apagar(s, c.obra_id, colaborador_id)
+
+
+class BracoIn(BaseModel):
+    chave: str = Field(max_length=200)
+    lado: str | None = None  # None = ligação normal (por baixo)
+
+
+@router.put("/organograma/braco")
+def braco(d: BracoIn, s: Session = Depends(get_session), c: ContextoObra = Depends(planejar)):
+    """Spec 160: marca a equipe/líder que sai da lateral do card do pai (outro braço) — ou volta à ligação normal."""
+    from app.modules.efetivo.domain.organograma import validar_braco
+
+    chave, lado = validar_braco(d.chave, d.lado)
+    cfg = _config(s, c.obra_id)
+    novo = dict(cfg.bracos or {})
+    if lado:
+        novo[chave] = lado
+    else:
+        novo.pop(chave, None)
+    cfg.bracos = novo
+    s.flush()
+    return {"bracos": novo}

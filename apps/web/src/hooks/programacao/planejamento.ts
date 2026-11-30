@@ -48,7 +48,7 @@ export function useSetores() {
 
 export function useOrganograma(q: string, vista: 'setor' | 'frente' = 'setor') {
   const api = useApi();
-  return useQuery({ queryKey: [...k.efetivo, 'organograma', q, vista], queryFn: () => api.get<{ raiz: NoOrganograma | null; total: number; cores: CoresOrganograma }>(`/efetivo/organograma?vista=${vista}${q ? `&q=${encodeURIComponent(q)}` : ''}`) });
+  return useQuery({ queryKey: [...k.efetivo, 'organograma', q, vista], queryFn: () => api.get<{ raiz: NoOrganograma | null; total: number; cores: CoresOrganograma; bracos?: Record<string, 'esquerda' | 'direita'> }>(`/efetivo/organograma?vista=${vista}${q ? `&q=${encodeURIComponent(q)}` : ''}`) });
 }
 
 /** Todos os cadastros de SSMA/PTO da obra (as telas filtram por tipo). */

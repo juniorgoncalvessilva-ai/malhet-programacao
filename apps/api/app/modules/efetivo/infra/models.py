@@ -125,6 +125,8 @@ class OrganogramaConfigModel(Base):
     obra_id: Mapped[int] = mapped_column(ForeignKey("obra.id", ondelete="CASCADE"), index=True)
     responsavel_id: Mapped[int | None] = mapped_column(ForeignKey("colaborador.id", ondelete="SET NULL"))
     cores: Mapped[dict] = mapped_column(JSONB, default=dict)  # {obra, setor, equipe, funcao}: #RRGGBB
+    # spec 160: equipes/líderes ligados pela lateral do card do pai ("outro braço"): {"equipe:12": "direita", ...}
+    bracos: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
 
 
 class SubsetorObraModel(Base):
