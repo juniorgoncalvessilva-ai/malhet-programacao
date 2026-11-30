@@ -108,12 +108,12 @@ export default function OrganogramaPage() {
   return (
     <>
       <Cabecalho eyebrow="Efetivo · organograma" titulo="Organograma da obra" />
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      {vista !== 'gerencial' && <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Indicador rotulo="Efetivo no organograma" valor={raiz?.qtd ?? org.data?.total ?? '—'} detalhe={nFiltros ? 'com os filtros de visibilidade' : undefined} />
         <Indicador rotulo={vista === 'frente' ? 'Frentes de trabalho' : 'Setores'} valor={vista === 'frente' ? frentes.size : setores} />
         <Indicador rotulo="Sem equipe" valor={contar(raiz, 'Sem equipe')} />
         <Indicador rotulo="Em mobilização" valor={contar(raiz, 'Em mobilização')} />
-      </div>
+      </div>}
       <Painel titulo="Quem responde a quem?">
         <div className="flex flex-wrap items-end gap-3">
           <div className="flex items-center gap-1 rounded-full border border-m-stroke bg-m-surface-raised p-0.5" role="group" aria-label="Organizar o organograma">

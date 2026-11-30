@@ -113,6 +113,8 @@ gargalo · base PRAZO/CAPACIDADE · emitir.
   Spec 155: caixa do organograma conta as pessoas distintas do ramo com os líderes (responsável, supervisor, donos; `_contar`);
   visão "Gerencial" (`OrganogramaGerencial.tsx`: líderes em círculos com iniciais, equipes em caixas por disciplina); Equipes com
   "Agrupar por" setor/disciplina/setor + disciplina e alocação pelo dropdown (`PUT /equipes/alocacao/setor`, uma ou as selecionadas).
+  Spec 156: gerencial "vivo" (`lib/efetivo/gerencial.ts::montarGerencial`, `presencaDe`): Árvore (cotovelos CSS, recolher) | Colunas
+  por setor | Mapa do efetivo (bloco ∝ pessoas, cor do setor ou da presença de hoje); cartões com pessoas, equipes e presença do ramo.
 - Setores da obra (`setor_obra`, responsável do efetivo, cor) e `organograma_config` (responsável geral + cores por
   nível); `equipe.setor_id`. Spec 018. Vista por frente (`?vista=frente`): Obra → Setor (dono) → Frente (local) → Área →
   Equipe; frente da equipe = `equipe.frente_codigo` (área/local) ou a área da programação mais recente
