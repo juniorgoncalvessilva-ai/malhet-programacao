@@ -30,6 +30,8 @@ const NOVA: Form = {
 };
 const TURNOS = ['Diurno', 'Noturno', 'Administrativo', 'Turno A', 'Turno B', 'Turno C'];
 
+type Agrupar = 'nenhum' | 'setor' | 'disciplina' | 'setor_disciplina';
+
 export default function EquipesPage() {
   const confirmar = useConfirmar();
   const { pode } = useObra();
@@ -92,6 +94,64 @@ export default function EquipesPage() {
     if (form?.id && ids.includes(form.id)) setForm(null);
     atualizar();
   };
+  // spec 155: agrupar a lista por setor, disciplina ou setor + disciplina, e alocar pelo dropdown (uma ou as selecionadas)
+  const [agrupar, setAgruparEstado] = useState<Agrupar>(() => {
+    try { return (localStorage.getItem('malhet.equipes.agrupar') as Agrupar) || 'nenhum'; } catch { return 'nenhum'; }
+  });
+  const setAgrupar = (v: Agrupar) => { setAgruparEstado(v); try { localStorage.setItem('malhet.equipes.agrupar', v); } catch { /* sem armazenamento */ } };
+  const alocar = async (ids: number[], valor: string) => {
+    if (!ids.length) return;
+    const [tipo, id] = valor.split(':');
+    const corpo = tipo === 'd' ? { equipes: ids, subsetor_id: Number(id), setor_id: null } : tipo === 's' ? { equipes: ids, setor_id: Number(id), subsetor_id: null } : { equipes: ids, setor_id: null, subsetor_id: null };
+    try {
+      await api.put('/equipes/alocacao/setor', corpo);
+      toast.success(`${ids.length} equipe(s) em ${rotuloAlocacao(valor)}`);
+      atualizar();
+    } catch (er) { toast.error((er as Error).message); }
+  };
+  const rotuloAlocacao = (valor: string) => {
+    const [tipo, id] = valor.split(':');
+    if (tipo === 's') return setores.data?.setores.find((x) => x.id === Number(id))?.nome ?? 'setor';
+    if (tipo === 'd') {
+      const st = setores.data?.setores.find((x) => x.disciplinas.some((d) => d.id === Number(id)));
+      return `${st?.nome ?? ''} / ${st?.disciplinas.find((d) => d.id === Number(id))?.nome ?? ''}`;
+    }
+    return 'sem setor';
+  };
+  const valorAlocacao = (e: Equipe) => (e.subsetor_id ? `d:${e.subsetor_id}` : e.setor_id ? `s:${e.setor_id}` : '');
+  const opcoesAlocacao = (
+    <>
+      <option value="">— sem setor —</option>
+      {setores.data?.setores.map((st) => (
+        <optgroup key={st.id} label={st.nome}>
+          <option value={`s:${st.id}`}>{st.nome}{st.disciplinas.length ? ' (sem disciplina)' : ''}</option>
+          {st.disciplinas.map((d) => <option key={d.id} value={`d:${d.id}`}>{st.nome} / {d.nome}</option>)}
+        </optgroup>
+      ))}
+    </>
+  );
+  const grupos = (() => {
+    const lista = equipes.data ?? [];
+    if (agrupar === 'nenhum') return [{ chave: 'todas', titulo: '', cor: null as string | null, equipes: lista }];
+    const m = new Map<string, { chave: string; titulo: string; cor: string | null; ordem: [number, number, string]; equipes: Equipe[] }>();
+    for (const e of lista) {
+      const st = setores.data?.setores.find((x) => x.id === e.setor_id);
+      const dc = st?.disciplinas.find((x) => x.id === e.subsetor_id);
+      const sIdx = st ? (setores.data?.setores.indexOf(st) ?? 0) : 9999;
+      const k = agrupar === 'setor' ? (st ? `s${st.id}` : 'sem')
+        : agrupar === 'disciplina' ? (dc ? `d${dc.nome.toUpperCase()}` : 'sem')
+          : (st ? `s${st.id}/${dc ? dc.id : '-'}` : 'sem');
+      const titulo = agrupar === 'setor' ? (st?.nome ?? 'Sem setor')
+        : agrupar === 'disciplina' ? (dc?.nome ?? 'Sem disciplina')
+          : (st ? `${st.nome} › ${dc?.nome ?? 'sem disciplina'}` : 'Sem setor');
+      const cor = agrupar === 'setor' ? (st?.cor ?? null) : (dc?.cor ?? st?.cor ?? null);
+      const ordem: [number, number, string] = k === 'sem' ? [1, 0, ''] : [0, agrupar === 'disciplina' ? 0 : sIdx, agrupar === 'setor' ? '' : (dc ? dc.nome : '~')];
+      if (!m.has(k)) m.set(k, { chave: k, titulo, cor, ordem, equipes: [] });
+      m.get(k)!.equipes.push(e);
+    }
+    return [...m.values()].sort((a, b) => a.ordem[0] - b.ordem[0] || a.ordem[1] - b.ordem[1] || a.ordem[2].localeCompare(b.ordem[2], 'pt-BR') || a.titulo.localeCompare(b.titulo, 'pt-BR'));
+  })();
+  const pessoasDe = (lista: Equipe[]) => lista.reduce((n, e) => n + e.membros.length + (e.encarregado_cracha || e.encarregado_nome ? 1 : 0), 0);
   const atualizar = () => { qc.invalidateQueries({ queryKey: chaves.equipes }); qc.invalidateQueries({ queryKey: ['programacao'] }); qc.invalidateQueries({ queryKey: kEfetivo.efetivo }); };
 
   const padrao = !!form && !form.id && !nomeManual && !!config.data;
@@ -326,14 +386,40 @@ export default function EquipesPage() {
           </Painel>
         )}
         <Painel titulo={`Equipes (${equipes.data?.length ?? 0})`}
-          acoes={pode('planejador') && <div className="flex items-center gap-2">
+          acoes={<div className="flex flex-wrap items-end gap-2">
+            <Selecao rotulo="Agrupar por" value={agrupar} onChange={(e) => setAgrupar(e.target.value as Agrupar)} className="w-[190px]">
+              <option value="nenhum">Sem agrupar</option><option value="setor">Setor</option>
+              <option value="disciplina">Disciplina</option><option value="setor_disciplina">Setor + disciplina</option>
+            </Selecao>
+            {pode('planejador') && !!marcadas.size && (
+              <Selecao rotulo={`Alocar ${marcadas.size} selecionada(s) em`} value="__" onChange={(e) => { if (e.target.value !== '__') void alocar([...marcadas], e.target.value); }} className="w-[240px]">
+                <option value="__" disabled>escolha o setor / disciplina…</option>
+                {opcoesAlocacao}
+              </Selecao>
+            )}
+          </div>}>
+          {pode('planejador') && <div className="mb-3 flex flex-wrap items-center gap-2">
             {!!equipes.data?.length && <label className="flex items-center gap-2 text-[13px] text-m-text-secondary"><input type="checkbox" aria-label="Selecionar todas"
               checked={!!equipes.data?.length && marcadas.size === equipes.data.length}
               onChange={(e) => setMarcadas(e.target.checked ? new Set(equipes.data?.map((x) => x.id)) : new Set())} /> Todas</label>}
             <Botao variante="secundario" disabled={!marcadas.size} onClick={() => excluir([...marcadas])}><Trash2 size={16} /> Excluir selecionadas{marcadas.size ? ` (${marcadas.size})` : ''}</Botao>
-          </div>}>
+          </div>}
           <Tabela cabecalho={['', 'Cód.', 'Equipe', 'Encarregado', 'Turno · jornada', 'Composição', 'HH/dia', '']} vazio={!equipes.data?.length && 'Importe o cadastro do Simova ou crie a primeira equipe.'}>
-            {equipes.data?.map((e) => (
+            {grupos.map((g) => (
+              <Fragment key={g.chave}>
+                {agrupar !== 'nenhum' && (
+                  <tr><td colSpan={8} className="border-b border-m-stroke bg-m-surface-active px-3 py-2">
+                    <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                      {pode('planejador') && <input type="checkbox" aria-label={`Selecionar as equipes de ${g.titulo}`}
+                        checked={g.equipes.every((e) => marcadas.has(e.id))}
+                        onChange={(ev) => setMarcadas((m) => { const n = new Set(m); g.equipes.forEach((e) => (ev.target.checked ? n.add(e.id) : n.delete(e.id))); return n; })} />}
+                      <span className="h-2.5 w-2.5 rounded-full" style={{ background: g.cor ?? 'var(--m-stroke-strong)' }} aria-hidden="true" />
+                      <b className="text-m-text-primary">{g.titulo}</b>
+                      <span className="text-m-text-muted">{g.equipes.length} equipe(s) · {pessoasDe(g.equipes)} pessoa(s)</span>
+                    </div>
+                  </td></tr>
+                )}
+            {g.equipes.map((e) => (
               <Fragment key={e.id}>
                 <tr className={e.ativo ? '' : 'opacity-50'}>
                   <td className={`${td} whitespace-nowrap`}>{pode('planejador') && <input type="checkbox" className="mr-2 align-middle" aria-label={`Selecionar ${e.nome}`} checked={marcadas.has(e.id)} onChange={() => setMarcadas((m) => { const n = new Set(m); if (n.has(e.id)) n.delete(e.id); else n.add(e.id); return n; })} />}<button type="button" aria-label={`Ver funcionários de ${e.nome}`} className="text-m-text-muted" onClick={() => setAberta(aberta === e.id ? null : e.id)}>{aberta === e.id ? <ChevronDown size={16} /> : <ChevronRight size={16} />}</button></td>
@@ -342,6 +428,17 @@ export default function EquipesPage() {
                     {(() => {
                       const st = setores.data?.setores.find((x) => x.id === e.setor_id);
                       const dc = st?.disciplinas.find((x) => x.id === e.subsetor_id);
+                      if (pode('planejador') && setores.data?.setores.length) {
+                        return (
+                          <div className="mt-1 flex items-center gap-1.5">
+                            <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: dc?.cor ?? st?.cor ?? 'var(--m-stroke-strong)' }} aria-hidden="true" />
+                            <select aria-label={`Setor e disciplina de ${e.nome}`} value={valorAlocacao(e)} onChange={(ev) => void alocar([e.id], ev.target.value)}
+                              className={`h-7 max-w-[240px] rounded-[8px] border bg-m-surface-field px-1.5 text-[12px] ${st ? 'border-m-stroke text-m-text-secondary' : 'border-m-warning text-m-warning'}`}>
+                              {opcoesAlocacao}
+                            </select>
+                          </div>
+                        );
+                      }
                       return st && <div className="mt-0.5 flex items-center gap-1 text-xs text-m-text-secondary"><span className="h-2 w-2 rounded-full" style={{ background: dc?.cor ?? st.cor ?? setores.data?.cores.setor }} aria-hidden="true" />{st.nome}{dc && ` / ${dc.nome}`}</div>;
                     })()}
                     {e.responsavel && <div className="text-xs text-m-text-muted">resp. {e.responsavel}</div>}</td>
@@ -370,6 +467,8 @@ export default function EquipesPage() {
                     {e.equipamentos && <div className="mt-2 text-[13px] text-m-text-secondary">Equipamentos (Simova): {e.equipamentos}</div>}
                   </td></tr>
                 )}
+              </Fragment>
+            ))}
               </Fragment>
             ))}
           </Tabela>

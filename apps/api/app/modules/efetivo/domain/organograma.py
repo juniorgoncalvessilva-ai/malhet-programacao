@@ -113,9 +113,24 @@ def _por_funcao(pai: No, p: PessoaOrg) -> None:
     _filho(pai, "funcao", p.funcao or SEM_FUNCAO, "Função").pessoas.append(p)
 
 
-def _contar(n: No) -> int:
-    n.qtd = len(n.pessoas) + sum(_contar(f) for f in n.filhos)
-    return n.qtd
+def _chave(nome: str | None) -> str:
+    import unicodedata
+
+    t = unicodedata.normalize("NFKD", nome or "").encode("ascii", "ignore").decode().upper()
+    return " ".join(re.sub(r"^\s*\d+\s*::\s*", "", t).split())
+
+
+def _contar(n: No) -> set[str]:
+    """Pessoas distintas do ramo (spec 155): as das equipes e também quem lidera — responsável, supervisor, dono do setor,
+    responsável da disciplina e da obra —, cada uma uma vez só (o líder que também está numa equipe não conta duas vezes)."""
+    gente = {_chave(p.nome) for p in n.pessoas}
+    for f in n.filhos:
+        gente |= _contar(f)
+    if n.responsavel and n.tipo in ("obra", "setor", "responsavel", "supervisor", "disciplina"):
+        gente.add(_chave(n.responsavel))
+    gente.discard("")
+    n.qtd = len(gente)
+    return gente
 
 
 def _ordenar(n: No) -> None:

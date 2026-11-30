@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { BuscaEfetivo } from '@/components/Obra/BuscaEfetivo';
 import { useConfirmar } from '@/components/Obra/Confirmar';
 import { MultiSelecao } from '@/components/Obra/MultiSelecao';
+import { OrganogramaGerencial } from '@/components/Obra/OrganogramaGerencial';
 import { OrganogramaArvore, chavePessoa, rotuloEquipe, type EdicaoOrganograma, type PessoaRef } from '@/components/Obra/OrganogramaArvore';
 import { Botao, Cabecalho, Campo, Indicador, Painel } from '@/components/Obra/ui';
 import { useEfetivo, useOrganograma } from '@/hooks/programacao/planejamento';
@@ -24,16 +25,24 @@ export default function OrganogramaPage() {
   const [busca, setBusca] = useState('');
   const [q, setQ] = useState('');
   useEffect(() => { const t = setTimeout(() => setQ(busca.trim()), 300); return () => clearTimeout(t); }, [busca]);
-  const [vista, setVista] = useState<'setor' | 'frente'>(() => {
-    try { return localStorage.getItem('malhet.organograma.vista') === 'frente' ? 'frente' : 'setor'; } catch { return 'setor'; }
+  const [vista, setVista] = useState<'setor' | 'frente' | 'gerencial'>(() => {
+    try { const v = localStorage.getItem('malhet.organograma.vista'); return v === 'frente' || v === 'gerencial' ? v : 'setor'; } catch { return 'setor'; }
   });
-  const trocar = (v: 'setor' | 'frente') => { setVista(v); try { localStorage.setItem('malhet.organograma.vista', v); } catch { /* sem armazenamento */ } };
-  const org = useOrganograma(q, vista);
+  const trocar = (v: 'setor' | 'frente' | 'gerencial') => { setVista(v); try { localStorage.setItem('malhet.organograma.vista', v); } catch { /* sem armazenamento */ } };
+  const org = useOrganograma(q, vista === 'frente' ? 'frente' : 'setor');
   const api = useApi();
   const confirmar = useConfirmar();
   const { pode } = useObra();
   const equipes = useEquipes();
   const efetivo = useEfetivo();
+  // spec 155: a função de quem lidera (dono do setor, responsável pela obra) vem do efetivo, pelo nome
+  const funcaoPorNome = useMemo(() => {
+    const m = new Map<string, string>();
+    const k = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+    for (const p of efetivo.data ?? []) if (p.funcao) m.set(k(p.nome), p.funcao);
+    return { m, k };
+  }, [efetivo.data]);
+  const funcaoDe = (nome: string | null) => (nome ? funcaoPorNome.m.get(funcaoPorNome.k(nome)) ?? null : null);
   const [editar, setEditar] = useState(false);
   const [sel, setSel] = useState<Map<string, PessoaRef>>(new Map());
   const [eqSel, setEqSel] = useState<Set<number>>(new Set());
@@ -108,7 +117,7 @@ export default function OrganogramaPage() {
       <Painel titulo="Quem responde a quem?">
         <div className="flex flex-wrap items-end gap-3">
           <div className="flex items-center gap-1 rounded-full border border-m-stroke bg-m-surface-raised p-0.5" role="group" aria-label="Organizar o organograma">
-            {([['setor', 'Por setor'], ['frente', 'Por frente de trabalho']] as const).map(([v, r]) => (
+            {([['setor', 'Por setor'], ['frente', 'Por frente de trabalho'], ['gerencial', 'Gerencial']] as const).map(([v, r]) => (
               <button key={v} type="button" aria-pressed={vista === v} onClick={() => trocar(v)}
                 className={`h-9 rounded-full px-4 text-[13px] font-semibold ${vista === v ? 'bg-m-accent text-white' : 'text-m-text-secondary hover:bg-m-surface-hover'}`}>{r}</button>
             ))}
@@ -169,10 +178,12 @@ export default function OrganogramaPage() {
           </div>
         )}
 
+        {vista === 'gerencial' && <p className="text-[12.5px] text-m-text-muted">Visão para apresentar: o responsável pela obra, os donos dos setores, os responsáveis e supervisores e as equipes resumidas por disciplina. Para mexer nas equipes, use &ldquo;Por setor&rdquo;.</p>}
         {vista === 'frente' && <p className="text-[12.5px] text-m-text-muted">Gerente → dono do setor → responsável → supervisor → frente de trabalho → área → equipes. A frente da equipe vem do cadastro em <Link href="/app/equipes" className="font-semibold text-m-accent underline">Equipes</Link>; sem ela, da área onde a equipe está na programação mais recente.</p>}
         {org.isLoading && <Carregando />}
         {!org.isLoading && !raiz && <p className="text-sm text-m-text-muted">Ninguém no organograma para essa busca ou visibilidade.</p>}
-        {raiz && <OrganogramaArvore key={vista} chaveBusca={`${q}|${JSON.stringify(filtro)}`} edicao={edicao} porFrente={vista === 'frente'} raiz={raiz} ariaLabel="Organograma da obra" expandirTudo={!!q} tituloExportacao={vista === 'frente' ? 'Organograma por frente de trabalho' : 'Organograma por setor'} cores={org.data?.cores}
+        {raiz && vista === 'gerencial' && <OrganogramaGerencial raiz={raiz} titulo="Organograma gerencial" funcaoDe={funcaoDe} />}
+        {raiz && vista !== 'gerencial' && <OrganogramaArvore key={vista} chaveBusca={`${q}|${JSON.stringify(filtro)}`} edicao={edicao} porFrente={vista === 'frente'} raiz={raiz} ariaLabel="Organograma da obra" expandirTudo={!!q} tituloExportacao={vista === 'frente' ? 'Organograma por frente de trabalho' : 'Organograma por setor'} cores={org.data?.cores}
           acoes={<Link href="/app/efetivo/setores" className="inline-flex h-8 items-center gap-1.5 rounded-full border border-m-stroke bg-m-surface-raised px-3 text-[12.5px] font-medium text-m-text-primary hover:bg-m-surface-hover"><Palette size={14} /> Setores e cores</Link>} />}
       </Painel>
     </>

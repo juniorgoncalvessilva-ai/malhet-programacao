@@ -507,6 +507,31 @@ def definir_lideranca(d: LiderancaIn, s: Session = Depends(get_session), c: Cont
     return {"equipes": len(d.equipes)}
 
 
+class AlocarSetorIn(BaseModel):
+    equipes: list[int]
+    setor_id: int | None = None
+    subsetor_id: int | None = None  # disciplina; define o setor
+
+
+@router.put("/alocacao/setor")
+def alocar_setor(d: AlocarSetorIn, s: Session = Depends(get_session), c: ContextoObra = Depends(planejar)):
+    """Spec 155: põe uma ou várias equipes num setor/disciplina pelo dropdown (a disciplina manda no setor; sem nada = sem setor)."""
+    from app.modules.efetivo.infra.models import SetorObraModel
+
+    if d.setor_id is not None:
+        st = s.get(SetorObraModel, d.setor_id)
+        if st is None or st.obra_id != c.obra_id:
+            raise NotFoundError("Setor", d.setor_id)
+    if d.subsetor_id is not None and setor_da_disciplina(s, c.obra_id, d.subsetor_id) is None:
+        raise NotFoundError("Disciplina", d.subsetor_id)
+    for eid in d.equipes:
+        e = _equipe(s, c.obra_id, eid)
+        e.setor_id, e.subsetor_id = d.setor_id, d.subsetor_id
+        _setor_e_disciplina(s, c.obra_id, e)
+    s.flush()
+    return {"equipes": len(d.equipes)}
+
+
 @router.delete("/{equipe_id}/membros/{cracha}", status_code=204)
 def tirar_membro(equipe_id: int, cracha: str, s: Session = Depends(get_session), c: ContextoObra = Depends(planejar)):
     """Tira a pessoa da equipe (ela continua no efetivo, em "Sem equipe" se não estiver em outra)."""

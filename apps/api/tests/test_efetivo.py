@@ -185,7 +185,7 @@ def test_efetivo_equipes_simova_depara_organograma(client):
     assert (frente["tipo"], frente["titulo"]) == ("frente", "L1 · Novo CMD") and civil["responsavel"] == "MOTORISTA TERCEIRO"
     area = frente["filhos"][0]
     assert (area["tipo"], area["titulo"], area["filhos"][0]["titulo"]) == ("area", "004.05 · Galpão", "EQUIPE.1_FORMA")
-    assert area["qtd"] == formas["qtd"]  # mesmas pessoas, outra arrumação
+    assert area["qtd"] + 1 == formas["qtd"]  # mesmas pessoas; a disciplina conta também o responsável dela (spec 155)
     # a vista por setor continua com a disciplina
     assert next(f for f in client.get("/api/efetivo/organograma").json()["raiz"]["filhos"] if f["titulo"] == "Civil")["filhos"][0]["tipo"] == "disciplina"
     # equipe salva com a disciplina leva o setor junto; excluir a disciplina mantém a equipe no setor
@@ -235,3 +235,34 @@ def test_equipe_digitada_com_numero_no_nome_liga_ao_efetivo(client):
     # vincular tudo de novo é idempotente
     v = client.post("/api/equipes/vincular-efetivo").json()
     assert v["vinculados"] == 3 and v["nao_encontrados"] == ["EQ-FORMA (Adequações): 999999 · Fulano Fora"]
+
+
+def test_organograma_conta_os_lideres_uma_vez():
+    """Spec 155: a caixa conta as pessoas distintas do ramo — responsável, dono do setor e responsável da obra também —, e quem
+    lidera e está numa equipe não conta duas vezes."""
+    from app.modules.efetivo.domain.organograma import PessoaOrg, SetorOrg, montar_organograma
+
+    p = lambda nome, eq, lider=None: PessoaOrg(matricula=nome[:3], nome=nome, funcao="ENGENHEIRO", situacao="equipe", equipe=eq,  # noqa: E731
+                                               setor="Planejamento", lider=lider, disciplina="Custo")
+    pessoas = [p("ANA", "EQ1", "JUNIOR"), p("BIA", "EQ1", "JUNIOR"), p("JUNIOR", "EQ2", "JUNIOR"), p("CAIO", "EQ3")]
+    raiz = montar_organograma("Obra", pessoas, [SetorOrg("Planejamento", responsavel="JHONATAN")], responsavel_geral="JOAO")
+    setor = raiz.filhos[0]
+    resp = next(f for f in setor.filhos if f.tipo == "responsavel")
+    assert resp.qtd == 3  # ANA, BIA e o próprio JUNIOR (que também está na EQ2: conta uma vez)
+    assert setor.qtd == 5  # + CAIO + JHONATAN (dono do setor)
+    assert raiz.qtd == 6  # + JOAO (responsável da obra)
+
+
+def test_alocar_equipes_no_setor_pelo_dropdown(client):
+    """Spec 155: uma ou várias equipes num setor/disciplina de uma vez (a disciplina manda no setor; vazio = sem setor)."""
+    client.post("/api/efetivo/importar", files={"arquivo": ("EFETIVO.xlsx", efetivo(1))})
+    a = client.post("/api/equipes", json={"nome": "EQ A"}).json()["id"]
+    b = client.post("/api/equipes", json={"nome": "EQ B"}).json()["id"]
+    sid = client.post("/api/efetivo/setores", json={"nome": "Civil"}).json()["id"]
+    did = client.post(f"/api/efetivo/setores/{sid}/disciplinas", json={"nome": "Formas"}).json()["id"]
+    assert client.put("/api/equipes/alocacao/setor", json={"equipes": [a, b], "subsetor_id": did}).json() == {"equipes": 2}
+    eqs = {e["id"]: e for e in client.get("/api/equipes").json()}
+    assert (eqs[a]["setor_id"], eqs[a]["subsetor_id"]) == (sid, did) and eqs[b]["subsetor_id"] == did
+    client.put("/api/equipes/alocacao/setor", json={"equipes": [b], "setor_id": None, "subsetor_id": None})
+    assert next(e for e in client.get("/api/equipes").json() if e["id"] == b)["setor_id"] is None
+    assert client.put("/api/equipes/alocacao/setor", json={"equipes": [a], "setor_id": 99999}).status_code == 404
