@@ -5,7 +5,7 @@ from app.shared.errors import DomainError
 
 # telas do app de campo (as mesmas urls de src/components/Mobile/menu.ts)
 TELAS = ("/m", "/m/vigente", "/m/lancar", "/m/fotos", "/m/documentos", "/m/presenca", "/m/ocorrencias", "/m/restricoes", "/m/pendencias", "/m/auditorias",
-         "/m/acoes", "/m/preventivos", "/m/lgpd", "/m/notificacoes", "/m/perfil", "/m/resumo")
+         "/m/acoes", "/m/preventivos", "/m/lgpd", "/m/notificacoes", "/m/perfil", "/m/resumo", "/m/indicadores")
 MAX_BARRA = 4
 
 PADRAO = {
@@ -13,7 +13,7 @@ PADRAO = {
     "planejador": {"barra": ["/m", "/m/vigente", "/m/restricoes", "/m/ocorrencias"], "destaque": "/m/presenca"},
     "admin": {"barra": ["/m", "/m/vigente", "/m/restricoes", "/m/ocorrencias"], "destaque": "/m/presenca"},
     "seguranca": {"barra": ["/m", "/m/auditorias", "/m/acoes", "/m/lgpd"], "destaque": "/m/preventivos"},
-    "leitor": {"barra": ["/m", "/m/vigente", "/m/ocorrencias", "/m/restricoes"], "destaque": None},
+    "leitor": {"barra": ["/m", "/m/vigente", "/m/ocorrencias", "/m/restricoes"], "destaque": "/m/indicadores"},  # spec 154: gerência
 }
 
 

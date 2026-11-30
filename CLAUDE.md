@@ -98,6 +98,9 @@ gargalo · base PRAZO/CAPACIDADE · emitir.
   Chamada de campo em Excel (spec 153, `GET /presenca/chamada.xlsx?data=`, `presenca/application/chamada.py` + `domain/chamada.py`,
   botão em Presença do dia): modelo da obra — bloco por equipe, semana seg–sáb até o dia com M/T e P/F/E/"-", VISTO, informações
   adicionais (faltas e empréstimos), resumo; abas EFETIVO GERAL (o dia) e LEGENDA.
+  Indicadores da obra no celular (spec 154, gerência): `/m/indicadores` (cartões; leitor = botão central) → `/m/indicadores/presenca`
+  (dias, % com memória, faltas, empréstimos, HH, equipes por setor com as pessoas); `/presenca/dia` traz falta/empréstimo
+  (`lib/presenca/dia.ts`). Indicador novo = cartão novo nesta tela.
 - Organograma: `components/Obra/OrganogramaArvore.tsx` (recolher por nível, folhas empilhadas, zoom/arrastar/tela cheia).
   Quadro de totais no fim da planilha do efetivo é ignorado (`e_quadro_de_totais`). Spec 017. Editar equipes pelo
   organograma (`EdicaoOrganograma`; `POST/DELETE /equipes/{id}/membros`, mover com `de_equipe_id`). Spec 049. Arrastar e

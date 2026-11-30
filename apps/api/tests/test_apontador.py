@@ -270,6 +270,13 @@ def test_falta_e_emprestimo_entre_equipes(client):
     assert eg["SERVENTE TESTE TRES"][7].value == "F" and "Folga" in eg["SERVENTE TESTE TRES"][10].value
     assert eg["PEDREIRO TESTE DOIS"][11].value and eg["ENCARREGADO TESTE UM"][7].value == "P"
 
+    # spec 154: a presença do dia (celular da gerência) traz faltas e empréstimos
+    dia_ = client.get(f"/api/presenca/dia?data={hoje}").json()
+    assert dia_["faltas"] == 1 and dia_["faltas_justificadas"] == 1 and dia_["emprestimos"] == 1
+    p_um = next(p for e in dia_["equipes"] for p in e["pessoas"] if p["id"] == ped)
+    assert p_um["emprestimo"]["para_equipe_id"] == eq2["equipe_id"]
+    assert next(e for e in dia_["equipes"] if e["nome"] == "EQUIPE.1_FORMA")["cedidos"] == 1
+
     # devolver desfaz o empréstimo
     w.post("/api/portal/apontador/emprestimo/devolver", headers=h, json={"colaborador_id": ped})
     _todos, eqs = dados()

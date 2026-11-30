@@ -191,11 +191,14 @@ def dia(data: date | None = None, atividades: bool = False, s: Session = Depends
     por_chave = {k: p for p in pessoas.values() for k in _chaves(p)}
     presentes_chaves = {k for cid in lt for k in _chaves(pessoas[cid])} if lt else set()
 
+    faltas = apontamento.faltas_do_dia(s, c.obra_id, d)  # spec 152/154: falta com motivo e empréstimo do dia
+    emprestimos = apontamento.emprestimos_do_dia(s, c.obra_id, d)
+
     def pessoa(p: ColaboradorModel, papel: str) -> dict:
         h = lt.get(p.id)
         return {"id": p.id, "nome": p.nome, "matricula": p.matricula, "funcao": p.funcao, "papel": papel,
                 "presente": h is not None, "hora": h[0].isoformat() if h else None, "meio": h[1] if h else None,
-                "leituras": h[2] if h else 0}
+                "leituras": h[2] if h else 0, "falta": faltas.get(p.id), "emprestimo": emprestimos.get(p.id)}
 
     saida_eq, nas_equipes = [], set()
     for e in equipes:
@@ -204,6 +207,7 @@ def dia(data: date | None = None, atividades: bool = False, s: Session = Depends
         pres = [x for x in lista if x["presente"]]
         jornada = float(e.jornada_horas or 0)
         saida_eq.append({"equipe_id": e.id, "nome": e.nome, "encarregado": e.encarregado_nome, "jornada": jornada,
+                         "faltas": sum(1 for x in lista if x["falta"]), "cedidos": sum(1 for x in lista if x["emprestimo"]),
                          "setor": setores.get(e.setor_id) if e.setor_id else None,
                          "total": len(lista), "presentes": len(pres), "hh_disponivel": round(len(pres) * jornada, 2),
                          "por_funcao": [{"funcao": f, "presentes": sum(1 for x in pres if (x["funcao"] or "—") == f), "total": n}
@@ -241,7 +245,9 @@ def dia(data: date | None = None, atividades: bool = False, s: Session = Depends
     return {"data": d.isoformat(), "programacao": {"id": prog.id, "titulo": prog.titulo} if prog else None,
             "presentes": len(lt), "nas_equipes": tot, "presentes_nas_equipes": pres,
             "hh_disponivel": round(sum(e["hh_disponivel"] for e in saida_eq), 2),
-            "equipes": saida_eq, "sem_equipe": sorted(avulsos, key=lambda x: x["nome"])}
+            "equipes": saida_eq, "sem_equipe": sorted(avulsos, key=lambda x: x["nome"]),
+            "faltas": len(faltas), "faltas_justificadas": sum(1 for f in faltas.values() if f["justificada"]),
+            "emprestimos": len(emprestimos)}
 
 
 @router.get("/indicadores")
