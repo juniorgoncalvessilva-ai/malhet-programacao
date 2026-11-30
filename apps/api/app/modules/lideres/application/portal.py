@@ -162,6 +162,12 @@ def entrar(s: Session, matricula: str, senha: str, aparelho: str, obra_id: int |
     lideres, nao_lider, bloqueado = [], [], False
     for c in candidatos:
         acesso = s.scalar(select(LiderAcessoModel).where(LiderAcessoModel.obra_id == c.obra_id, LiderAcessoModel.colaborador_id == c.id))
+        if perfil == "colaborador":  # spec 158: o emociograma é de todo o efetivo ativo, sem exceção
+            if c.situacao not in FORA:
+                lideres.append((c, acesso))
+            else:
+                nao_lider.append(c)
+            continue
         if perfil == "apontador":  # spec 147: a rota do apontador só aceita apontador
             if pode_apontar(s, c, acesso):
                 lideres.append((c, acesso))
@@ -174,7 +180,7 @@ def entrar(s: Session, matricula: str, senha: str, aparelho: str, obra_id: int |
             lideres.append((c, acesso))
         else:
             nao_lider.append(c)
-    if perfil != "apontador" and (senha or "").strip() == SENHA_INICIAL:  # encarregado fora do efetivo: entra no 1º acesso
+    if perfil == "lider" and (senha or "").strip() == SENHA_INICIAL:  # encarregado fora do efetivo: entra no 1º acesso
         lideres += [(c, None) for c in _encarregado_fora_do_efetivo(s, cod, permitidas, {c.obra_id for c in todos})]
     validos = []
     for c, acesso in lideres:
@@ -194,6 +200,8 @@ def entrar(s: Session, matricula: str, senha: str, aparelho: str, obra_id: int |
                                                         if ja_criou else "No primeiro acesso a senha é 123456."), "senha")
         TENTATIVAS.errou(chave, agora)
         if nao_lider:
+            if perfil == "colaborador":
+                raise DomainError(f"{nao_lider[0].nome}: não está no efetivo ativo desta obra. Fale com o SSMA ou o DP.", "matricula")
             if perfil == "apontador":
                 raise DomainError(f"{nao_lider[0].nome}: não está como apontador. O Planejamento inclui em Acesso dos líderes.",
                                   "matricula")
@@ -201,7 +209,7 @@ def entrar(s: Session, matricula: str, senha: str, aparelho: str, obra_id: int |
                               "matricula")
         if permitidas is not None and any(c.obra_id not in permitidas for c in todos):
             raise DomainError("sua matrícula não é desta obra: entre pelo endereço da sua obra (peça ao Planejamento)", "matricula")
-        quem_e = "os apontadores" if perfil == "apontador" else "os líderes"
+        quem_e = {"apontador": "os apontadores", "colaborador": "o efetivo da obra"}.get(perfil, "os líderes")
         raise DomainError(f"matrícula {cod} não encontrada entre {quem_e}. Confira o número com o Planejamento.", "matricula")
     TENTATIVAS.acertou(chave)
     if len(validos) > 1:
@@ -216,7 +224,7 @@ def entrar(s: Session, matricula: str, senha: str, aparelho: str, obra_id: int |
     trocar = not acesso.senha_hash
     from app.modules.lideres.application.rotas import rota_da_obra
 
-    p = "apontador" if perfil == "apontador" else "lider"
+    p = perfil if perfil in ("apontador", "colaborador") else "lider"
     return {"token": sessao.emitir(acesso.id, c.obra_id, acesso.versao, trocar, p), "trocar_senha": trocar, "nome": c.nome,
             "obra_id": c.obra_id, "rota": rota_da_obra(s, c.obra_id), "perfil": p}
 
@@ -233,6 +241,9 @@ def _sessao(s: Session, token: str | None, aceita_trocar: bool = False, perfil: 
     d = sessao.ler(token)
     if perfil and (d.get("perfil") or "lider") != perfil:
         raise DomainError("esta tela é do apontador: entre pelo endereço do apontador", "sessao")
+    # spec 158: a sessão do emociograma (qualquer pessoa do efetivo) não abre as telas do encarregado nem do apontador
+    if d.get("perfil") == "colaborador" and perfil != "colaborador" and not aceita_trocar:
+        raise DomainError("esta sessão é só do emociograma: entre pelo endereço do encarregado", "sessao")
     acesso = s.get(LiderAcessoModel, int(d["sub"]))
     if acesso is None or acesso.obra_id != d.get("obra") or acesso.versao != d.get("v") or not acesso.ativo:
         raise DomainError("sessão encerrada: entre de novo com a matrícula e a senha", "sessao")

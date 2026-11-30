@@ -7,9 +7,10 @@ import { Esqueleto } from '@/components/Obra/Esqueleto';
 import { definirLogoCarimbo } from '@/components/Mobile/Fotos';
 import { Folha } from '@/components/PortalLider/Folha';
 import { API_URL } from '@/lib/api/client';
-import { type Achado, type Destino, type EquipePortal, type Membro, type MinhasEquipes, type ObraParaEscolher, type PedidoEquipe, type PerfilPortal, type RotaPortal, type Sessao, enderecoDoPerfil, guardarObra, guardarRota, guardarToken, lerObra, lerRota, lerToken, portal, raizDoPerfil, usarPerfil } from '@/lib/portal/api';
+import { type EuEmociograma, type Achado, type Destino, type EquipePortal, type Membro, type MinhasEquipes, type ObraParaEscolher, type PedidoEquipe, type PerfilPortal, type RotaPortal, type Sessao, enderecoDoPerfil, guardarObra, guardarRota, guardarToken, lerObra, lerRota, lerToken, portal, raizDoPerfil, usarPerfil } from '@/lib/portal/api';
 import { PainelPortal } from '@/components/PortalLider/PainelPortal';
 import { OfertaInstalar } from '@/components/Mobile/OfertaInstalar';
+import { Emociograma } from '@/components/PortalLider/Emociograma';
 
 const semAcento = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
 const campo = 'h-12 w-full rounded-[14px] border border-m-stroke bg-m-surface-field px-3 text-[16px] text-m-text-primary outline-none focus:border-m-accent-strong focus:ring-2 focus:ring-m-accent/30';
@@ -46,6 +47,8 @@ function textoSobre(cor: string) {
 export function PortalLider({ obraInicial, rota, perfil = 'lider' }: { obraInicial?: number | null; rota?: { empresa: string; obra?: string }; perfil?: PerfilPortal }) {
   usarPerfil(perfil); // spec 147: encarregado e apontador guardam a sessão e o endereço separados no aparelho
   const apontador = perfil === 'apontador';
+  const colaborador = perfil === 'colaborador'; // spec 158: emociograma (todo o efetivo)
+  const [eu, setEu] = useState<EuEmociograma | null>(null);
   const [obra, setObra] = useState<number | null>(obraInicial ?? null);
   const [info, setInfo] = useState<InfoPortal | null>(null);
   // spec 117: endereço da empresa/obra — a marca vem antes do login e o login fica restrito a ela
@@ -63,7 +66,12 @@ export function PortalLider({ obraInicial, rota, perfil = 'lider' }: { obraInici
   const carregar = useCallback(async () => {
     try {
       // apontador: a mesma conferência da sessão, pela rota dele (só abre com o perfil de apontador)
-      const d = apontador
+      let d: MinhasEquipes;
+      if (colaborador) {
+        const e = await portal<EuEmociograma>('/emociograma/eu');
+        setEu(e);
+        d = { nome: e.nome, matricula: e.matricula, funcao: e.funcao, obra_id: e.obra_id, equipes: [], destinos: [], pedidos: [] };
+      } else d = apontador
         ? { ...(await portal<MinhasEquipes>('/apontador/equipes')), equipes: [], destinos: [], pedidos: [] } as MinhasEquipes
         : await portal<MinhasEquipes>('/equipes');
       if (obraDaRota.current && d.obra_id !== obraDaRota.current) { guardarToken(null); setEtapa('entrar'); return; }
@@ -72,7 +80,7 @@ export function PortalLider({ obraInicial, rota, perfil = 'lider' }: { obraInici
     } catch (e) {
       if ((e as { campo?: string }).campo === 'sessao') { guardarToken(null); setEtapa('entrar'); } else toast.error((e as Error).message);
     }
-  }, [usarObra, apontador]);
+  }, [usarObra, apontador, colaborador]);
 
   useEffect(() => {
     const fim = () => setTimeout(() => setAbrindo(false), 650); // tempo de ver a marca, sem atrasar o uso
@@ -110,7 +118,7 @@ export function PortalLider({ obraInicial, rota, perfil = 'lider' }: { obraInici
   useEffect(() => { definirLogoCarimbo(logo); }, [logo]); // spec 121: a logo da empresa no carimbo das fotos
   // aba e barra do navegador do celular com a marca da empresa
   useEffect(() => {
-    document.title = `${info?.marca.contratada || 'Malhet'} · ${apontador ? 'Apontador' : 'Minha equipe'}`;
+    document.title = `${info?.marca.contratada || 'Malhet'} · ${apontador ? 'Apontador' : colaborador ? 'Emociograma' : 'Minha equipe'}`;
     let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     if (!meta) { meta = document.createElement('meta'); meta.name = 'theme-color'; document.head.appendChild(meta); }
     meta.content = cor;
@@ -122,10 +130,10 @@ export function PortalLider({ obraInicial, rota, perfil = 'lider' }: { obraInici
     const obs = new MutationObserver(trocar); // o Next ainda pode pôr o favicon padrão depois
     obs.observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] });
     return () => obs.disconnect();
-  }, [info, cor, logo, apontador]);
+  }, [info, cor, logo, apontador, colaborador]);
   // spec 147: instalar o app do apontador abre direto nesta tela de login da rota (manifesto com o endereço dela)
   useEffect(() => {
-    if (!apontador) return;
+    if (!apontador && !colaborador) return;
     const inicio = window.location.pathname;
     const q = new URLSearchParams({ inicio, nome: info?.marca.contratada || 'Malhet', cor: (info?.marca.cor || PADRAO).replace('#', '') });
     let link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
@@ -133,8 +141,8 @@ export function PortalLider({ obraInicial, rota, perfil = 'lider' }: { obraInici
     link.href = `/api/manifest?${q}`;
     let titulo = document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-title"]');
     if (!titulo) { titulo = document.createElement('meta'); titulo.name = 'apple-mobile-web-app-title'; document.head.appendChild(titulo); }
-    titulo.content = 'Apontador';
-  }, [apontador, info]);
+    titulo.content = colaborador ? 'Emociograma' : 'Apontador';
+  }, [apontador, colaborador, info]);
   const sobre = textoSobre(cor);
   const empresa = info?.marca.contratada || 'Malhet';
   // spec 149: depois de entrar, o layout do app de campo (sem as faixas de cima e de baixo; a cor fica no cartão e nos botões)
@@ -163,18 +171,20 @@ export function PortalLider({ obraInicial, rota, perfil = 'lider' }: { obraInici
           <span className="min-w-0 flex-1 truncate text-right text-[12.5px] font-semibold opacity-90">{info?.obra ?? ''}</span>
         </div>
       </header>}
-      <div className={`mx-auto flex w-full max-w-[520px] flex-1 flex-col gap-4 px-4 ${logado ? 'pt-[max(env(safe-area-inset-top),16px)]' : 'pb-6 pt-5'}`}>
+      <div className={`mx-auto flex w-full max-w-[520px] flex-1 flex-col gap-4 px-4 ${logado ? (colaborador ? '' : 'pt-[max(env(safe-area-inset-top),16px)]') : 'pb-6 pt-5'}`}>
         {!logado && <div className="flex items-start justify-between gap-3">
           <div>
-            <h1 className="text-[24px] font-semibold leading-8">{dados ? `Olá, ${dados.nome.split(' ')[0]}` : apontador ? 'Apontador' : 'Minha equipe'}</h1>
+            <h1 className="text-[24px] font-semibold leading-8">{dados ? `Olá, ${dados.nome.split(' ')[0]}` : apontador ? 'Apontador' : colaborador ? 'Emociograma' : 'Minha equipe'}</h1>
             {dados && <p className="text-[13px] text-m-text-tertiary">{[dados.matricula, dados.funcao].filter(Boolean).join(' · ')}</p>}
           </div>
         </div>}
         {naoAchou && <Aviso texto="Endereço não encontrado. Confira o link com o Planejamento ou entre pelo endereço geral." />}
         {naoAchou && <a href={`/${typeof window !== 'undefined' ? window.location.pathname.split('/')[1] : 'pt-BR'}${raizDoPerfil(perfil)}`} className={`${secundario} flex items-center justify-center`}>Ir para o endereço geral</a>}
+        {colaborador && etapa === 'entrar' && <OfertaInstalar titulo="Instale o emociograma no celular" icone={logo} />}
         {apontador && etapa === 'entrar' && <OfertaInstalar titulo={`Instale o app do apontador${info?.marca.contratada ? ` da ${info.marca.contratada}` : ''}`} icone={logo} />}
         {naoAchou ? null : etapa === 'entrar' ? <Entrar perfil={perfil} obraFixa={rota?.obra ? obra : null} empresa={empresaRota} onEntrou={(r) => { if (r.obra_id) usarObra(r.obra_id); if (r.trocar_senha) setEtapa('senha'); else void carregar(); }} />
             : etapa === 'senha' ? <CriarSenha onPronto={() => void carregar()} />
+              : colaborador && dados && eu ? <Emociograma eu={eu} recarregar={carregar} cor={cor} sobre={sobre} logo={logo} empresa={empresa} obra={info?.obra ?? null} onSair={sair} />
               : dados ? <PainelPortal perfil={perfil} dados={dados} obra={info?.obra ?? null} empresa={empresa} logo={logo} onSair={sair}
                   telaEquipe={<Equipes dados={dados} recarregar={carregar} />} />
               : <Esqueleto className="h-40 w-full" />}
@@ -226,6 +236,7 @@ function Entrar({ onEntrou, obraFixa, empresa, perfil }: { onEntrou: (r: Sessao)
     <form onSubmit={entrar} className="flex flex-col gap-3 rounded-[20px] border border-m-stroke-subtle bg-m-surface-raised p-4">
       <p className="text-[15px] text-m-text-secondary">{perfil === 'apontador'
         ? 'Aponte a presença das equipes, o dia dos equipamentos, as fotos das atividades e confira a produção.'
+        : perfil === 'colaborador' ? 'Conte como você está hoje. Leva menos de um minuto.'
         : 'Confira quem está na sua equipe e avise quem saiu ou chegou.'}</p>
       <label className="flex flex-col gap-1 text-[12px] font-semibold uppercase tracking-[0.4px] text-m-text-muted">Matrícula
         <input className={campo} inputMode="numeric" name="matricula" autoComplete="off" required value={matricula} onChange={(e) => setMatricula(e.target.value)} placeholder="ex.: 115532" />

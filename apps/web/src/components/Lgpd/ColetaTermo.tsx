@@ -18,9 +18,12 @@ type Busca = { porCodigo: (c: string) => PessoaBase | null; porNfc: (s: string |
  * Coleta do termo LGPD no aparelho (spec 074): o colaborador lê, responde SIM ou NÃO para cada finalidade (nada vem
  * marcado) e assina com o crachá ou na tela — também para recusar. Vale na hora no aparelho e sobe pela fila.
  */
-export function ColetaTermo({ obraId, pessoa, termo, limite, busca, local, onConcluir, onCancelar }: {
+export function ColetaTermo({ obraId, pessoa, termo, limite, busca, local, onConcluir, onCancelar, enviar, meios = ['nfc', 'codigo', 'tela'] }: {
   obraId: number; pessoa: PessoaBase; termo: TermoLgpd; limite: number; busca: Busca; local?: () => Geo | null;
   onConcluir: (p: PessoaBase) => void; onCancelar: () => void;
+  /** Spec 158: a própria pessoa no celular dela — envia na hora, sem a fila do aparelho do campo. */
+  enviar?: (dados: Record<string, unknown>) => Promise<unknown>;
+  meios?: ('nfc' | 'codigo' | 'tela')[];
 }) {
   const api = useApi();
   const [esc, setEsc] = useState<Partial<Escolhas>>({});
@@ -33,6 +36,15 @@ export function ColetaTermo({ obraId, pessoa, termo, limite, busca, local, onCon
     const escolhas = Object.fromEntries(termo.finalidades.map((f) => [f.chave, !!esc[f.chave]])) as Escolhas;
     const id = idLocal(); const hora = new Date().toISOString();
     const geo = escolhas.localizacao ? local?.() ?? null : null;
+    if (enviar) {
+      try {
+        await enviar({ id_local: id, colaborador_id: pessoa.id, versao: termo.versao, escolhas, assinatura: a, hora,
+          geo: geo ? { lat: geo.lat, lng: geo.lng, precisao: geo.precisao } : null, dispositivo: navigator.userAgent.slice(0, 200) });
+      } catch (e) { toast.error((e as Error).message || 'Não consegui registrar agora. Tente de novo.'); return; }
+      const algum = Object.values(escolhas).some(Boolean);
+      onConcluir({ ...pessoa, lgpd: { ...escolhas, versao: termo.versao, situacao: algum ? 'aceito' : 'recusado' } });
+      return;
+    }
     await enfileirar({
       id_local: id, obra_id: obraId, tipo: 'lgpd', rotulo: `Termo LGPD · ${pessoa.nome}`, criado_em: hora,
       dados: { id_local: id, colaborador_id: pessoa.id, versao: termo.versao, escolhas, assinatura: a, hora,
@@ -85,7 +97,7 @@ export function ColetaTermo({ obraId, pessoa, termo, limite, busca, local, onCon
         assinando ? (
           <section className={cartaoM}>
             <span className="text-[15px] font-semibold">{pessoa.nome.split(' ')[0]}, assine para confirmar</span>
-            <Assinar pessoa={pessoa} limite={limite} busca={busca} meios={['nfc', 'codigo', 'tela']} onAssinar={(a) => salvar(a)} />
+            <Assinar pessoa={pessoa} limite={limite} busca={busca} meios={meios} onAssinar={(a) => salvar(a)} />
           </section>
         ) : (
           <button type="button" onClick={() => setAssinando(true)} className="h-[52px] rounded-full bg-m-accent-strong text-[15px] font-semibold text-m-on-accent">Assinar as respostas</button>

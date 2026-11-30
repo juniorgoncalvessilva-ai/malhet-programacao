@@ -101,6 +101,12 @@ gargalo · base PRAZO/CAPACIDADE · emitir.
   Indicadores da obra no celular (spec 154, gerência): `/m/indicadores` (cartões; leitor = botão central) → `/m/indicadores/presenca`
   (dias, % com memória, faltas, empréstimos, HH, equipes por setor com as pessoas); `/presenca/dia` traz falta/empréstimo
   (`lib/presenca/dia.ts`). Indicador novo = cartão novo nesta tela.
+  Emociograma (spec 158, `emociograma/`): `/emociograma/<empresa>/<obra>` = portal com perfil `colaborador` (todo o efetivo ativo,
+  mesma senha; sessão não abre encarregado/apontador), termo LGPD e rosto pelas mesmas rotas (`application/portal.py` chama
+  `lgpd.registrar_aceite|registrar_evidencia` e `presenca.vincular` com o próprio colaborador), "Como você está hoje?" com o rosto
+  que muda (`PortalLider/Emociograma.tsx::Rosto`), assina pelo rosto (na tela sem biometria), um por dia (`emociograma_registro`).
+  SSMA: `/app/emociograma` (lista com assinatura, Excel, "Ruim" e marcos 25–100% notificam); indicador agregado para todos
+  (`/emociograma/indicador`, grupos < 3 em "Outros", `PainelIndicador`, cartão em `/m/indicadores`).
 - Organograma: `components/Obra/OrganogramaArvore.tsx` (recolher por nível, folhas empilhadas, zoom/arrastar/tela cheia).
   Quadro de totais no fim da planilha do efetivo é ignorado (`e_quadro_de_totais`). Spec 017. Editar equipes pelo
   organograma (`EdicaoOrganograma`; `POST/DELETE /equipes/{id}/membros`, mover com `de_equipe_id`). Spec 049. Arrastar e

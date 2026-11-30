@@ -67,8 +67,10 @@ export function IdentificarPessoa({ pessoas, limite, busca, onPessoa, rosto = tr
  * Assinatura de uma pessoa já identificada (spec 073): pelo rosto (comparado com o rosto cadastrado dela), pelo crachá
  * (tem de ser o crachá dela) ou desenhando na tela. `meios` limita as formas (o responsável assina só com o crachá).
  */
-export function Assinar({ pessoa, limite, busca, meios = ['rosto', 'nfc', 'codigo', 'tela'], onAssinar }: {
+export function Assinar({ pessoa, limite, busca, meios = ['rosto', 'nfc', 'codigo', 'tela'], onAssinar, camera }: {
   pessoa: PessoaBase; limite: number; busca: Busca; meios?: ModoLeitura[]; onAssinar: (a: Assinatura, foto?: Blob | null) => void;
+  /** Spec 158: a própria pessoa assina no celular dela (câmera da frente). */
+  camera?: 'environment' | 'user';
 }) {
   // rosto só com o rosto cadastrado e sem recusa/revogação no termo LGPD; a foto do momento só com o aceite dela (spec 074)
   const podeRosto = !!pessoa.face && !(pessoa.lgpd && ['recusado', 'revogado'].includes(pessoa.lgpd.situacao)) && pessoa.lgpd?.biometria !== false;
@@ -83,7 +85,7 @@ export function Assinar({ pessoa, limite, busca, meios = ['rosto', 'nfc', 'codig
     <div className="flex flex-col gap-2.5">
       {disponiveis.length > 1 && <Abas modos={disponiveis} modo={modo} onTrocar={setModo} />}
       {!podeRosto && meios.includes('rosto') && <span className="text-[12px] text-m-text-muted">{pessoa.nome.split(' ')[0]} {pessoa.face ? 'não autorizou o reconhecimento facial' : 'não tem rosto cadastrado'} — assine com o crachá ou na tela.</span>}
-      {modo === 'rosto' && <LeitorFacial pessoas={[pessoa]} limite={limite} capturar={!!pessoa.lgpd?.foto_assinatura}
+      {modo === 'rosto' && <LeitorFacial pessoas={[pessoa]} limite={limite} capturar={!!pessoa.lgpd?.foto_assinatura} camera={camera}
         onLer={(_, x) => { avisar('ok'); onAssinar({ meio: 'facial', hora: agora(), distancia: x.distancia }, x.foto); }} />}
       {modo === 'nfc' && <LeitorNfc onLer={(s, t) => conferir(busca.porNfc(s, t), 'nfc', s ?? t[0] ?? '')} />}
       {modo === 'codigo' && <LeitorCodigo onLer={(c, meio) => conferir(busca.porCodigo(c), meio, c)} />}

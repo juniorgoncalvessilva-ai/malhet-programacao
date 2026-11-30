@@ -17,7 +17,8 @@ type TelaEncarregado = 'equipe' | 'fotos' | 'projetos';
 type Tela = 'inicio' | TelaApontador | TelaEncarregado;
 interface ItemBarra { tela: Tela; titulo: string; icone: LucideIcon }
 
-const BARRA: Record<PerfilPortal, { esq: ItemBarra[]; destaque: ItemBarra; dir: ItemBarra[]; mais: ItemBarra[] }> = {
+// o colaborador (spec 158) não usa o painel: tem a tela do emociograma
+const BARRA: Record<Exclude<PerfilPortal, 'colaborador'>, { esq: ItemBarra[]; destaque: ItemBarra; dir: ItemBarra[]; mais: ItemBarra[] }> = {
   apontador: {
     esq: [{ tela: 'inicio', titulo: 'Início', icone: Home }, { tela: 'equipes', titulo: 'Equipes', icone: Users }],
     destaque: { tela: 'presenca', titulo: 'Presença', icone: ClipboardCheck },
@@ -49,7 +50,7 @@ export function PainelPortal({ perfil, dados, obra, empresa, logo, telaEquipe, o
   const ap = useDadosApontador(perfil === 'apontador'); // só busca na rota do apontador
   useEffect(() => { window.scrollTo({ top: 0 }); }, [tela]);
   const ir = (t: Tela, opcoes?: { criar?: boolean }) => { setCriar(!!opcoes?.criar); setTela(t); setMais(false); };
-  const b = BARRA[perfil];
+  const b = BARRA[perfil === 'apontador' ? 'apontador' : 'lider'];
   const iniciais = dados.nome.split(' ').filter(Boolean).slice(0, 2).map((x) => x[0]).join('');
 
   return (

@@ -102,13 +102,15 @@ async function fotoDoRosto(v: HTMLVideoElement, caixa: { x: number; y: number; w
  * Leitura pelo rosto. Com `onDesconhecido` (presença, spec 103) a câmera abre mesmo sem ninguém com rosto cadastrado e, quando
  * um rosto fica alguns quadros sem bater com ninguém, avisa "Rosto não cadastrado" e entrega o descritor para cadastrar na hora.
  */
-export function LeitorFacial({ pessoas, limite, onLer, capturar = false, onDesconhecido, pausado = false }: {
+export function LeitorFacial({ pessoas, limite, onLer, capturar = false, onDesconhecido, pausado = false, camera = 'environment' }: {
   pessoas: PessoaBase[]; limite: number; onLer: (p: PessoaBase, extra: { foto: Blob | null; distancia: number }) => void; capturar?: boolean;
+  /** Câmera ao abrir: a de trás (quem lê o rosto dos outros) ou a da frente (a própria pessoa, spec 158). */
+  camera?: 'environment' | 'user';
   /** `foto` = recorte do rosto como URL do objeto, só em memória (quem recebe revoga); nunca é enviada. */
   onDesconhecido?: (descritor: number[], foto: string | null) => void; pausado?: boolean;
 }) {
   const video = useRef<HTMLVideoElement>(null);
-  const [frente, setFrente] = useState<'environment' | 'user'>('environment');
+  const [frente, setFrente] = useState<'environment' | 'user'>(camera);
   const [estado, setEstado] = useState<'carregando' | 'pronto' | 'erro'>('carregando');
   const [msg, setMsg] = useState('Carregando o reconhecimento facial…');
   const [caixa, setCaixa] = useState<{ x: number; y: number; w: number; h: number; nome?: string } | null>(null);

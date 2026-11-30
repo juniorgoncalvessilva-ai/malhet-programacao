@@ -9,11 +9,12 @@ import { API_URL, ApiError } from '@/lib/api/client';
  * Spec 147: o mesmo portal serve o encarregado (`/encarregado`) e o apontador (`/apontador`). Cada perfil guarda a sua sessão
  * e o seu endereço no aparelho — o celular do apontador que também abre a tela do encarregado não mistura as duas.
  */
-export type PerfilPortal = 'lider' | 'apontador';
+export type PerfilPortal = 'lider' | 'apontador' | 'colaborador';
 let perfilAtual: PerfilPortal = 'lider';
 export function usarPerfil(p: PerfilPortal) { perfilAtual = p; }
-export const raizDoPerfil = (p: PerfilPortal = perfilAtual) => (p === 'apontador' ? '/apontador' : '/encarregado');
-const chave = (k: string) => `malhet.${perfilAtual === 'apontador' ? 'apontador' : 'encarregado'}.${k}`;
+/** Spec 158: o colaborador (qualquer pessoa do efetivo) entra pelo `/emociograma`. */
+export const raizDoPerfil = (p: PerfilPortal = perfilAtual) => (p === 'apontador' ? '/apontador' : p === 'colaborador' ? '/emociograma' : '/encarregado');
+const chave = (k: string) => `malhet.${perfilAtual === 'apontador' ? 'apontador' : perfilAtual === 'colaborador' ? 'emociograma' : 'encarregado'}.${k}`;
 
 export function lerToken(): string | null {
   try { return localStorage.getItem(chave('token')); } catch { return null; }
@@ -105,4 +106,13 @@ export async function portalArquivo(caminho: string): Promise<{ blob: Blob; nome
   if (!res.ok) throw new ApiError(res.status, 'Não consegui abrir a foto');
   const nome = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? null;
   return { blob: await res.blob(), nome };
+}
+
+/** Emociograma do colaborador (spec 158). */
+export type EstadoEmocao = 'bom' | 'regular' | 'ruim';
+export interface EuEmociograma {
+  obra_id: number; nome: string; matricula: string | null; funcao: string | null; hoje: string; distancia_max: number;
+  pessoa: import('@/lib/presenca/offline').PessoaBase; termo: import('@/lib/presenca/offline').TermoLgpd;
+  registro: { data: string; estado: EstadoEmocao; rotulo: string; hora: string; meio: string } | null;
+  falta: ('termo' | 'rosto')[]; assinatura: 'facial' | 'desenho'; estados: { estado: EstadoEmocao; rotulo: string; cor: string }[];
 }

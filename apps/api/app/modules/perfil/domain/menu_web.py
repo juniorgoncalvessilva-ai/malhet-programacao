@@ -25,7 +25,7 @@ TELAS_WEB: dict[str, str | None] = {
     "/app/efetivo": None, "/app/efetivo/mobilizacao": None, "/app/equipes": None, "/app/efetivo/organograma": None,
     "/app/equipamentos": None, "/app/lideres": PLANEJADOR,
     # Segurança (SSMA)
-    "/app/ssma/cadastros": SSMA, "/app/ssma": SSMA, "/app/preventivos": None, "/app/lgpd": SSMA,
+    "/app/ssma/cadastros": SSMA, "/app/ssma": SSMA, "/app/preventivos": None, "/app/lgpd": SSMA, "/app/emociograma": SSMA,
     # Configurar
     "/app/importacoes": None, "/app/frentes": None, "/app/catalogo": None, "/app/efetivo/setores": None,
     "/app/efetivo/funcoes": None, "/app/efetivo/identificacao": PLANEJADOR,
@@ -54,7 +54,7 @@ PADRAO_WEB: dict[str, list[str]] = {
     "encarregado": ["/app/vigente", "/app/documentos", "/app/programacoes", "/app/lookahead", "/app/restricoes", "/app/desvios",
                     "/app/resumo-dia", "/app/fotos", "/app/auditorias", "/app/acoes", "/app/preventivos",
                     "/app/presenca", "/app/equipes", "/app/efetivo/organograma"],
-    "seguranca": ["/app/ssma/cadastros", "/app/ssma", "/app/documentos", "/app/preventivos", "/app/lgpd",
+    "seguranca": ["/app/ssma/cadastros", "/app/ssma", "/app/documentos", "/app/preventivos", "/app/lgpd", "/app/emociograma",
                   "/app/auditorias", "/app/acoes", "/app/resumo-dia", "/app/fotos", "/app/vigente", "/app/lookahead",
                   "/app/presenca", "/app/efetivo", "/app/efetivo/organograma"],
     "leitor": ["/app/vigente", "/app/documentos", "/app/cronograma", "/app/plano", "/app/programacoes", "/app/lookahead", "/app/restricoes",

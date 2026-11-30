@@ -34,3 +34,4 @@ from app.modules.exclusoes.infra import models as _exclusoes  # noqa: F401  (spe
 from app.modules.partes.infra import models as _partes  # noqa: F401  (spec 139)
 from app.modules.equipamentos.infra import models as _equipamentos  # noqa: F401  (spec 147)
 from app.modules.programacao_cliente.infra import models as _programacao_cliente  # noqa: F401  (spec 146)
+from app.modules.emociograma.infra import models as _emociograma  # noqa: F401  (spec 158)

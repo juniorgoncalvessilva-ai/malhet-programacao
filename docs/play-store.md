@@ -87,6 +87,7 @@ Depois rode *App nativo* (Run workflow) e baixe o artifact `malhet-campo-play-aa
 | Local › Local exato | coordenadas no momento da assinatura | **opcional** (aceite LGPD) |
 | Saúde e condicionamento › Informações de saúde | resultado do ASO (apto/inapto) e do etilômetro | sim (obrigação legal de SST) |
 | Informações pessoais › Outras (biométricas) | descritor facial (sem a foto) | **opcional** (consentimento) |
+| Saúde e condicionamento físico › Informações de saúde | emociograma: como a pessoa está no dia (Ótimo/Bom, Regular, Ruim) | sim, respondido pela pessoa; nomes só para o SSMA |
 | Atividade no app › Interações | lançamentos, ocorrências, auditorias | sim |
 | Informações e desempenho do app › Registros de falhas, Diagnóstico | relato automático de erro (spec 098): tela, ação, mensagem técnica, versão, aparelho; vinculado à conta | sim |
 

@@ -159,7 +159,7 @@ class EntrarIn(BaseModel):
     senha: str = Field(max_length=60)
     obra_id: int | None = None  # a matrícula está em mais de uma obra: a escolhida (ou a obra do endereço)
     empresa: str | None = Field(None, max_length=60)  # endereço da empresa: só as obras dela (spec 117)
-    perfil: str = Field("lider", max_length=10)  # spec 147: "apontador" pela rota /apontador
+    perfil: str = Field("lider", max_length=12)  # spec 147: "apontador" pela rota /apontador; spec 158: "colaborador"
 
 
 @publico.post("/entrar")
@@ -531,5 +531,57 @@ def ap_presenca_vincular(d: pres.VincularIn, s: Session = Depends(get_session), 
 @publico.post("/apontador/presenca/pessoa-simplificada", status_code=201)
 def ap_presenca_pessoa(d: pres.PessoaSimplesIn, s: Session = Depends(get_session), x_portal_token: str | None = Header(None)):
     r = pres.pessoa_simplificada(d, s, ap.contexto_presenca(s, x_portal_token))
+    _mudou(x_portal_token)
+    return r
+
+
+# ---- emociograma do colaborador (spec 158): qualquer pessoa do efetivo, com a sessão de perfil "colaborador" ----------
+@publico.get("/emociograma/eu")
+def emociograma_eu(s: Session = Depends(get_session), x_portal_token: str | None = Header(None)):
+    from app.modules.emociograma.application import portal as emo
+
+    return emo.eu(s, x_portal_token)
+
+
+@publico.post("/emociograma/lgpd", status_code=201)
+def emociograma_lgpd(d: dict, s: Session = Depends(get_session), x_portal_token: str | None = Header(None)):
+    """O aceite (ou recusa) do termo LGPD da obra, pela mesma regra do módulo LGPD, sempre do próprio colaborador."""
+    from app.modules.emociograma.application import portal as emo
+
+    r = emo.aceitar_termo(s, x_portal_token, d)
+    _mudou(x_portal_token)
+    return r
+
+
+class RostoIn(BaseModel):
+    face: list[float]
+    consentimento: bool = False
+
+
+@publico.post("/emociograma/rosto")
+def emociograma_rosto(d: RostoIn, s: Session = Depends(get_session), x_portal_token: str | None = Header(None)):
+    from app.modules.emociograma.application import portal as emo
+
+    r = emo.cadastrar_rosto(s, x_portal_token, d.face, d.consentimento)
+    _mudou(x_portal_token)
+    return r
+
+
+@publico.post("/emociograma/registrar", status_code=201)
+def emociograma_registrar(dados: str = Form(...), foto: UploadFile | None = File(None), s: Session = Depends(get_session),
+                          x_portal_token: str | None = Header(None)):
+    """Como estou hoje, assinado (rosto; na tela para quem não autorizou a biometria). Um por dia."""
+    import json
+
+    from app.modules.emociograma.application import portal as emo
+    from app.shared.errors import DomainError
+
+    try:
+        d = json.loads(dados)
+    except ValueError:
+        raise DomainError("dados inválidos", "dados") from None
+    conteudo = foto.file.read(3 * 1024 * 1024) if foto is not None else None
+    r = emo.registrar(s, x_portal_token, str(d.get("id_local") or ""), str(d.get("estado") or ""), d.get("assinatura") or {},
+                      conteudo, d.get("geo"), d.get("dispositivo"))
     _mudou(x_portal_token)
     return r

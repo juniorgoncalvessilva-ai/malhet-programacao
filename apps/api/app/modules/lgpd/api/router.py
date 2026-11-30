@@ -21,7 +21,7 @@ from app.shared.offline import validar_id_local
 
 router = APIRouter(prefix="/lgpd", tags=["LGPD: consentimento e evidências"])
 FORA = ("DESMOBILIZADO", "DESISTENCIA")
-ORIGENS = ("etilometro_teste", "etilometro_inicio", "etilometro_fim", "lgpd_aceite")
+ORIGENS = ("etilometro_teste", "etilometro_inicio", "etilometro_fim", "lgpd_aceite", "emociograma")
 MEIOS = ("facial", "nfc", "qr", "codigo", "desenho", "manual")
 
 

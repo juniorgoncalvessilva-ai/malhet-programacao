@@ -1,4 +1,4 @@
-import { AlertTriangle, FolderOpen, Ruler, Images, ShieldAlert, ListChecks, ScanFace, Fingerprint, CalendarClock, Eye, Palette, BarChart3, BookOpen, Columns3, Fish, CalendarRange, ClipboardList, FileUp, GanttChart, GitFork, HardHat, IdCard, KeyRound, ListTree, MapPin, Network, Shuffle, ShieldCheck, Users, type LucideIcon, Wind, Percent, Cloud, Route, FileSignature, PanelsTopLeft, Send, TrendingUp, Trash2, Building2, Truck } from 'lucide-react';
+import { AlertTriangle, FolderOpen, Ruler, Images, ShieldAlert, ListChecks, ScanFace, Fingerprint, CalendarClock, Eye, Palette, BarChart3, BookOpen, Columns3, Fish, CalendarRange, ClipboardList, FileUp, GanttChart, GitFork, HardHat, IdCard, KeyRound, ListTree, MapPin, Network, Shuffle, ShieldCheck, Users, type LucideIcon, Wind, Percent, Cloud, Route, FileSignature, PanelsTopLeft, Send, TrendingUp, Trash2, Building2, Truck, Smile } from 'lucide-react';
 import type { PapelObra } from '@/lib/api/types';
 
 export interface ItemMenu {
@@ -79,6 +79,7 @@ export const MENU: GrupoMenu[] = [
       { titulo: 'SSMA da programação', url: '/app/ssma', icone: HardHat, ssma: true, palavras: 'rac pts art ata técnico' },
       { titulo: 'Controle preventivo', url: '/app/preventivos', icone: Wind, palavras: 'etilômetro bafômetro' },
       { titulo: 'LGPD e assinaturas', url: '/app/lgpd', icone: FileSignature, ssma: true, palavras: 'termo consentimento privacidade' },
+      { titulo: 'Emociograma', url: '/app/emociograma', icone: Smile, ssma: true, palavras: 'humor como está bem-estar saúde emocional' },
     ],
   },
   {
