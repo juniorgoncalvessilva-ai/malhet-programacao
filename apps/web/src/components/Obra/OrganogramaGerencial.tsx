@@ -69,24 +69,40 @@ function BarraPresenca({ p, data, chave, titulo, claro = false }: { p: Presente 
   );
 }
 
-function ListaEquipes({ equipes, dia }: { equipes: EquipeRef[]; dia: DiaObra | undefined }) {
+/** "EQUIPE.031_GESTÃO SEGURANÇA" → "031 · GESTÃO SEGURANÇA" (o nome inteiro fica no título). */
+export function nomeCurtoEquipe(nome: string) {
+  const m = /^EQUIPE[\s._-]*(\d+)[\s._-]*(.*)$/i.exec(nome.trim());
+  if (!m) return nome.replace(/_/g, ' ');
+  return m[2] ? `${m[1]} · ${m[2].replace(/_/g, ' ')}` : `Equipe ${m[1]}`;
+}
+
+/** As equipes de um grupo, uma por linha: nome legível, encarregado, pessoas e a presença de hoje (spec 156). */
+function ListaEquipes({ equipes, dia, cor }: { equipes: EquipeRef[]; dia: DiaObra | undefined; cor: string }) {
   return (
-    <ul className="divide-y divide-[#F1F5F9] border-t border-[#E5E7EB]">
+    <div className="flex flex-col gap-1 border-t border-[#E5E7EB] p-1.5">
       {equipes.map((e, i) => {
         const p = presencaDe([e], dia);
         const pct = pctDe(p);
         return (
-          <li key={`${e.id ?? e.nome}-${i}`} className="flex items-center gap-2 px-2.5 py-1 text-[10.5px] leading-[13px]">
+          <div key={`${e.id ?? e.nome}-${i}`} className="flex items-stretch gap-1.5 rounded-[8px] border border-[#EEF2F6] bg-[#FAFBFC] py-1.5 pl-1.5 pr-2 text-left">
+            <span className="w-[3px] shrink-0 rounded-full" style={{ background: cor }} aria-hidden="true" />
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-semibold text-[#111827]" title={e.nome}>{e.nome}</span>
-              <span className="block truncate text-[#6B7280]" title={e.encarregado ?? ''}>Enc. {semCracha(e.encarregado) || '—'}</span>
+              <span className="line-clamp-2 text-[11px] font-semibold leading-[13px] text-[#0B2A5B] [overflow-wrap:anywhere]" title={e.nome}>{nomeCurtoEquipe(e.nome)}</span>
+              <span className="mt-0.5 flex items-center gap-1 text-[10px] leading-[12px] text-[#6B7280]" title={e.encarregado ?? ''}>
+                <HardHat size={10} className="shrink-0" aria-hidden="true" /><span className="truncate">{semCracha(e.encarregado) || 'sem encarregado'}</span>
+              </span>
             </span>
-            <span className="tabular-nums text-[#374151]">{e.qtd}</span>
-            {pct != null && <span className="h-2 w-2 rounded-full" style={{ background: corPresenca(pct) }} title={`${p!.presentes}/${p!.total} hoje`} />}
-          </li>
+            <span className="flex shrink-0 flex-col items-end justify-between gap-0.5">
+              <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold tabular-nums text-[#374151]" title={`${e.qtd} pessoas`}><Users size={11} aria-hidden="true" />{e.qtd}</span>
+              {p && pct != null && (
+                <span className="rounded-full px-1.5 text-[9.5px] font-semibold leading-[14px] tabular-nums" title={`${p.presentes} de ${p.total} presentes hoje`}
+                  style={{ color: corPresenca(pct), background: tinta(corPresenca(pct), 14) }}>{p.presentes}/{p.total}</span>
+              )}
+            </span>
+          </div>
         );
       })}
-    </ul>
+    </div>
   );
 }
 
@@ -107,7 +123,7 @@ function CartaoGrupo({ g, cor, dia, data, aberto, onAlternar, largura = 212 }: {
         <span className="og-acao mt-0.5 text-[#64748B]">{aberto ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</span>
       </button>
       {dia && <span className="block px-2.5 pb-1.5"><BarraPresenca p={p} data={data} chave={`g:${g.chave}`} titulo={`Presença de hoje · ${g.titulo}`} /></span>}
-      {aberto && g.equipes.length > 0 && <ListaEquipes equipes={g.equipes} dia={dia} />}
+      {aberto && g.equipes.length > 0 && <ListaEquipes equipes={g.equipes} dia={dia} cor={c} />}
     </div>
   );
 }
@@ -148,17 +164,17 @@ function CartaoLider({ r, dia, data, recolhido, onRecolher }: { r: RamoG; dia: D
 }
 
 const CSS_ARVORE = `
-.og-arvore ul{display:flex;justify-content:center;padding-top:22px;position:relative;margin:0}
-.og-arvore li{list-style:none;position:relative;padding:22px 8px 0;display:flex;flex-direction:column;align-items:center}
-.og-arvore li::before,.og-arvore li::after{content:'';position:absolute;top:0;right:50%;width:50%;height:22px;border-top:2px solid ${LINHA}}
-.og-arvore li::after{right:auto;left:50%;border-left:2px solid ${LINHA}}
-.og-arvore li:only-child::before,.og-arvore li:only-child::after{display:none}
-.og-arvore li:only-child{padding-top:0}
-.og-arvore li:first-child::before,.og-arvore li:last-child::after{border:0 none}
-.og-arvore li:last-child::before{border-right:2px solid ${LINHA};border-radius:0 8px 0 0}
-.og-arvore li:first-child::after{border-radius:8px 0 0 0}
-.og-arvore ul ul::before{content:'';position:absolute;top:0;left:50%;border-left:2px solid ${LINHA};height:22px}
-.og-arvore > ul{padding-top:0}
+.og-arvore ul.og-ul{display:flex;justify-content:center;padding:22px 0 0;position:relative;margin:0;list-style:none}
+.og-arvore li.og-li{list-style:none;position:relative;padding:22px 8px 0;display:flex;flex-direction:column;align-items:center}
+.og-arvore li.og-li::before,.og-arvore li.og-li::after{content:'';position:absolute;top:0;right:50%;width:50%;height:22px;border-top:2px solid ${LINHA}}
+.og-arvore li.og-li::after{right:auto;left:50%;border-left:2px solid ${LINHA}}
+.og-arvore li.og-li:only-child::before,.og-arvore li.og-li:only-child::after{display:none}
+.og-arvore li.og-li:only-child{padding-top:0}
+.og-arvore li.og-li:first-child::before,.og-arvore li.og-li:last-child::after{border:0 none}
+.og-arvore li.og-li:last-child::before{border-right:2px solid ${LINHA};border-radius:0 8px 0 0}
+.og-arvore li.og-li:first-child::after{border-radius:8px 0 0 0}
+.og-arvore ul.og-ul ul.og-ul::before{content:'';position:absolute;top:0;left:50%;border-left:2px solid ${LINHA};height:22px}
+.og-arvore > ul.og-ul{padding-top:0}
 .og-exportando .og-acao{display:none !important}
 `;
 
@@ -215,7 +231,7 @@ export function OrganogramaGerencial({ raiz, funcaoDe, pessoaDe, titulo }: {
     const recolhido = recolhidos.has(r.id);
     const grupos = detalhe === 'lideres' ? [] : r.grupos;
     return (
-      <li key={r.id}>
+      <li key={r.id} className="og-li">
         <CartaoLider r={r} dia={dia} data={dataBr} recolhido={recolhido} onRecolher={() => alternar(recolhidos, setRecolhidos, r.id)} />
         {!recolhido && grupos.length > 0 && (
           <div className="flex flex-col items-center">
@@ -227,7 +243,7 @@ export function OrganogramaGerencial({ raiz, funcaoDe, pessoaDe, titulo }: {
             ))}
           </div>
         )}
-        {!recolhido && r.filhos.length > 0 && <ul>{r.filhos.map(noArvore)}</ul>}
+        {!recolhido && r.filhos.length > 0 && <ul className="og-ul">{r.filhos.map(noArvore)}</ul>}
       </li>
     );
   }
@@ -294,7 +310,7 @@ export function OrganogramaGerencial({ raiz, funcaoDe, pessoaDe, titulo }: {
                     <span className="h-2 rounded-full bg-[#F1F5F9]"><span className="block h-full rounded-full" style={{ width: `${Math.max(3, (gr.pessoas / max) * 100)}%`, background: gr.cor ?? s.cor }} /></span>
                     <span className="text-[10px] text-[#6B7280]">{plural(gr.equipes.length, 'equipe')}{gr.responsavel ? ` · Resp. ${semCracha(gr.responsavel)}` : ''}</span>
                   </button>
-                  {aberto && <div className="mt-1 rounded-[8px] border border-[#E5E7EB]"><ListaEquipes equipes={gr.equipes} dia={dia} /></div>}
+                  {aberto && <div className="mt-1 rounded-[8px] border border-[#E5E7EB]"><ListaEquipes equipes={gr.equipes} dia={dia} cor={gr.cor ?? s.cor} /></div>}
                 </div>
               );
             })}
@@ -437,7 +453,7 @@ export function OrganogramaGerencial({ raiz, funcaoDe, pessoaDe, titulo }: {
       <div className={`overflow-auto rounded-m-md border border-m-stroke-subtle bg-white ${cheia ? 'min-h-0 flex-1' : ''}`} role="img" aria-label="Organograma gerencial da obra">
         <div style={{ zoom }}>
           <div ref={area} className="mx-auto w-max bg-white px-6 pb-8 pt-5 text-[#0B2A5B]">
-            {arranjo === 'arvore' && <div className="og-arvore"><ul>{noArvore(g.raiz)}</ul></div>}
+            {arranjo === 'arvore' && <div className="og-arvore"><ul className="og-ul">{noArvore(g.raiz)}</ul></div>}
             {arranjo === 'colunas' && (
               <div className="flex flex-col items-center gap-4">
                 <CartaoLider r={g.raiz} dia={dia} data={dataBr} recolhido={false} />

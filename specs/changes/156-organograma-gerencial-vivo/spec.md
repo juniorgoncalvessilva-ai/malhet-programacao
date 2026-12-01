@@ -24,5 +24,11 @@ ver, de relance, quem lidera o quê, o tamanho de cada ramo e como está o dia.
   equipe + em mobilização). Na visão gerencial a faixa da página não se repete.
 - Sem foto (LGPD): iniciais.
 
+## Correção (lista de equipes)
+- A lista das equipes dentro do card da disciplina herdava o CSS da árvore (`.og-arvore ul/li`): virava mini-árvore com
+  ligações e cortava os nomes. As ligações agora valem só para os ramos (`ul.og-ul`, `li.og-li`) e a lista é feita de linhas
+  (`ListaEquipes`): nome legível em até duas linhas (`nomeCurtoEquipe`: "EQUIPE.031_GESTÃO" → "031 · GESTÃO", o nome inteiro no
+  título), encarregado, pessoas e a presença de hoje (presentes/total na cor da faixa). Vale na Árvore e nas Colunas.
+
 ## Fora
 Fotos dos líderes (exigiria finalidade nova no termo LGPD), histórico da presença por ramo, mapa por frente.
