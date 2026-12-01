@@ -217,12 +217,17 @@
   background: var(--linha-cor);
 }
 
+/* no modo de edição o card cresce com os controles (nada vaza por cima da caixa de baixo) */
+.card.editando {
+  height: auto;
+  min-height: 6.75rem;
+}
+
 /* ---- spec 160: "outro braço" — sai da lateral do card do pai, tracejado e com seta ---- */
 .linhaBraco {
-  /* 1fr | card | 1fr: as duas laterais ficam do mesmo tamanho e o card continua no centro do ramo */
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: start;
+  /* lateral | card | lateral, com as duas laterais na mesma largura (medida no componente): o card fica no centro */
+  display: flex;
+  align-items: stretch;
   --meio: 3.375rem; /* meia altura do card fechado */
   --vao: 1.75rem;
   /* o braço se destaca da ligação comum: mais grosso e mais escuro */
@@ -230,25 +235,49 @@
   --braco-cor: color-mix(in srgb, var(--m-text-primary) 62%, transparent);
 }
 
+.colunaEsq,
+.colunaDir {
+  display: flex;
+  flex-shrink: 0;
+  align-items: flex-start;
+}
+
 .colunaEsq {
-  justify-self: end;
+  justify-content: flex-end;
 }
 
 .colunaDir {
-  justify-self: start;
+  justify-content: flex-start;
+}
+
+.centroBraco {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.hasteLonga {
+  flex: 1;
+  width: var(--linha);
+  min-height: 0;
+  background: var(--linha-cor);
 }
 
 .bracoLado {
   position: relative;
+  flex-shrink: 0;
+  width: max-content;
   padding-top: var(--meio);
 }
 
+/* o vão entre o card e o braço é preenchimento (entra na largura medida) */
 .bracoEsq {
-  margin-right: var(--vao);
+  padding-right: var(--vao);
 }
 
 .bracoDir {
-  margin-left: var(--vao);
+  padding-left: var(--vao);
 }
 
 /* do lado do card até o meio do grupo, na altura do meio do card */
@@ -256,17 +285,16 @@
   content: "";
   position: absolute;
   top: var(--meio);
+  width: calc(50% + var(--vao) / 2);
   border-top: var(--braco-linha) dashed var(--braco-cor);
 }
 
 .bracoDir::before {
-  left: calc(-1 * var(--vao));
-  width: calc(50% + var(--vao));
+  left: 0;
 }
 
 .bracoEsq::before {
-  right: calc(-1 * var(--vao));
-  width: calc(50% + var(--vao));
+  right: 0;
 }
 
 .bracoRotulo {
@@ -281,11 +309,11 @@
 }
 
 .bracoDir .bracoRotulo {
-  left: calc(-1 * var(--vao) + 0.2rem);
+  left: 0.2rem;
 }
 
 .bracoEsq .bracoRotulo {
-  right: calc(-1 * var(--vao) + 0.2rem);
+  right: 0.2rem;
 }
 
 ul.braco {
@@ -317,7 +345,7 @@ ul.braco {
 
 /* seta no topo do card que pertence ao outro braço */
 .braco > .no > .card::after,
-.braco > .no > .linhaBraco > .card::after {
+.braco > .no > .linhaBraco > .centroBraco > .card::after {
   content: "";
   position: absolute;
   top: calc(-0.55rem - 4px);

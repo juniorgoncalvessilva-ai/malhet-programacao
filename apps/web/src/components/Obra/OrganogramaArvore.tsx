@@ -326,22 +326,41 @@ function Ramo(props: PropsRamo) {
   const esq = aberto ? no.filhos.filter((f) => lado(f) === 'esquerda') : [];
   const dir = aberto ? no.filhos.filter((f) => lado(f) === 'direita') : [];
   const normais = esq.length || dir.length ? no.filhos.filter((f) => !lado(f)) : no.filhos;
+  const comBraco = esq.length > 0 || dir.length > 0;
+  // as duas laterais com a mesma largura (a do lado mais largo, medida): o card fica no centro do ramo, debaixo da linha
+  // que chega de cima, e os filhos normais continuam centrados nele
+  const refEsq = useRef<HTMLDivElement>(null);
+  const refDir = useRef<HTMLDivElement>(null);
+  const [largura, setLargura] = useState(0);
+  useLayoutEffect(() => {
+    if (!comBraco) return;
+    const medir = () => setLargura(Math.max(refEsq.current?.offsetWidth ?? 0, refDir.current?.offsetWidth ?? 0));
+    medir();
+    const ro = new ResizeObserver(medir);
+    [refEsq.current, refDir.current].forEach((el) => el && ro.observe(el));
+    return () => ro.disconnect();
+  }, [comBraco, esq.length, dir.length]);
   const bracoLado = (lista: NoOrganograma[], l: LadoBraco) => (
-    <div className={cn(styles.bracoLado, l === 'esquerda' ? styles.bracoEsq : styles.bracoDir)}>
+    <div ref={l === 'esquerda' ? refEsq : refDir} className={cn(styles.bracoLado, l === 'esquerda' ? styles.bracoEsq : styles.bracoDir)}>
       <span className={styles.bracoRotulo} aria-hidden="true">outro braço</span>
       <ul className={styles.braco} aria-label={`Outro braço (${l})`}>{lista.map((f) => <Ramo key={f.id} {...props} corSetor={corFilhos} no={f} />)}</ul>
     </div>
   );
+  const seguem = temFilhos && aberto && normais.length > 0;
   return (
     <li className={styles.no}>
-      {esq.length || dir.length ? (
+      {comBraco ? (
         <div className={styles.linhaBraco}>
-          <div className={styles.colunaEsq}>{esq.length > 0 && bracoLado(esq, 'esquerda')}</div>
-          <Caixa {...props} />
-          <div className={styles.colunaDir}>{dir.length > 0 && bracoLado(dir, 'direita')}</div>
+          <div className={styles.colunaEsq} style={{ width: largura }}>{esq.length > 0 && bracoLado(esq, 'esquerda')}</div>
+          <div className={styles.centroBraco}>
+            <Caixa {...props} />
+            {/* a linha desce do card até os filhos normais, passando ao lado do braço */}
+            {seguem && <span className={styles.hasteLonga} aria-hidden="true" />}
+          </div>
+          <div className={styles.colunaDir} style={{ width: largura }}>{dir.length > 0 && bracoLado(dir, 'direita')}</div>
         </div>
       ) : <Caixa {...props} />}
-      {temFilhos && aberto && normais.length > 0 && (
+      {seguem && (
         <>
           <span className={styles.haste} aria-hidden="true" />
           {empilhar
@@ -391,7 +410,7 @@ function Caixa({ no, abertos, alternar, pessoas, alternarPessoas, cores, corSeto
   const todasMarcadas = refs.length > 0 && refs.every((r) => edicao!.selecionadas.has(chavePessoa(r)));
   const colNomes = verPessoas && temPessoas ? colunasDeNomes(no.pessoas.length) : 1;
   return (
-    <div className={cn(styles.card, verPessoas && styles.aberta, sobre && 'ring-2 ring-m-accent')} data-tipo={no.tipo}
+    <div className={cn(styles.card, verPessoas && styles.aberta, edicao && styles.editando, sobre && 'ring-2 ring-m-accent')} data-tipo={no.tipo}
       style={{ '--cor': corDaCaixa(no, cores, corSetor), ...(colNomes > 1 ? { width: `${14 * colNomes}rem` } : {}) } as React.CSSProperties}
       draggable={refs.length > 0 || undefined}
       onDragStart={refs.length ? (e) => { e.dataTransfer.setData(TIPO_DND, JSON.stringify(refs)); e.dataTransfer.effectAllowed = 'move'; } : undefined}

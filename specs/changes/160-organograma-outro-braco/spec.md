@@ -14,5 +14,14 @@ Algumas equipes e líderes respondem ao Responsável (ou ao setor, à disciplina
   por uma linha tracejada (mais grossa e escura que a comum) que sai do meio da lateral do card, com o rótulo "outro braço" e
   seta no topo do card dele. O ramo abaixo dele segue normal; os demais filhos continuam por baixo. Sai igual na exportação.
 
+## Correção (layout)
+- As laterais usavam `grid 1fr auto 1fr`, que no navegador não iguala as colunas quando uma fica vazia: o card do pai saía de
+  baixo da linha que vem de cima e a linha dos filhos normais atravessava o ramo do braço. Agora a linha é `lateral | centro |
+  lateral` com a largura das duas laterais **medida** (`ResizeObserver`, a do lado mais largo nas duas) — o card fica sempre no
+  centro do ramo — e o centro leva a linha (`hasteLonga`) do card até os filhos normais, passando ao lado do braço.
+- No modo de edição o card cresce com os controles (`.card.editando`), sem vazar sobre a caixa de baixo.
+- Conferido no navegador: em todo ramo com braço o centro do card coincide com o centro do ramo (desvio 0), também com a árvore
+  aberta até as funções.
+
 ## Fora
 Escolher o ponto exato (alto/meio/baixo) da lateral; braço na visão Gerencial.
