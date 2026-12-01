@@ -347,29 +347,36 @@ function Ramo(props: PropsRamo) {
     </div>
   );
   const seguem = temFilhos && aberto && normais.length > 0;
+  const filhosNormais = seguem && (
+    <>
+      <span className={styles.haste} aria-hidden="true" />
+      {empilhar
+        ? (() => {
+          const grupos = dividirEmColunas(no.filhos, props.pessoas);
+          const coluna = (g: NoOrganograma[]) => <ul className={styles.coluna}>{g.map((f) => <li key={f.id}><Caixa {...props} corSetor={corFilhos} no={f} /></li>)}</ul>;
+          return grupos.length === 1 ? coluna(grupos[0]) : <ul>{grupos.map((g) => <li key={g[0].id} className={styles.no}>{coluna(g)}</li>)}</ul>;
+        })()
+        : <ul>{normais.map((f) => <Ramo key={f.id} {...props} corSetor={corFilhos} no={f} />)}</ul>}
+    </>
+  );
   return (
     <li className={styles.no}>
       {comBraco ? (
+        // o braço fica ao lado do bloco inteiro (card + filhos normais): os filhos sobem para logo abaixo do card
         <div className={styles.linhaBraco}>
           <div className={styles.colunaEsq} style={{ width: largura }}>{esq.length > 0 && bracoLado(esq, 'esquerda')}</div>
           <div className={styles.centroBraco}>
+            {esq.length > 0 && <span className={cn(styles.ligacaoCentro, styles.ligacaoEsq)} aria-hidden="true" />}
+            {dir.length > 0 && <span className={cn(styles.ligacaoCentro, styles.ligacaoDir)} aria-hidden="true" />}
             <Caixa {...props} />
-            {/* a linha desce do card até os filhos normais, passando ao lado do braço */}
-            {seguem && <span className={styles.hasteLonga} aria-hidden="true" />}
+            {filhosNormais}
           </div>
           <div className={styles.colunaDir} style={{ width: largura }}>{dir.length > 0 && bracoLado(dir, 'direita')}</div>
         </div>
-      ) : <Caixa {...props} />}
-      {seguem && (
+      ) : (
         <>
-          <span className={styles.haste} aria-hidden="true" />
-          {empilhar
-            ? (() => {
-              const grupos = dividirEmColunas(no.filhos, props.pessoas);
-              const coluna = (g: NoOrganograma[]) => <ul className={styles.coluna}>{g.map((f) => <li key={f.id}><Caixa {...props} corSetor={corFilhos} no={f} /></li>)}</ul>;
-              return grupos.length === 1 ? coluna(grupos[0]) : <ul>{grupos.map((g) => <li key={g[0].id} className={styles.no}>{coluna(g)}</li>)}</ul>;
-            })()
-            : <ul>{normais.map((f) => <Ramo key={f.id} {...props} corSetor={corFilhos} no={f} />)}</ul>}
+          <Caixa {...props} />
+          {filhosNormais}
         </>
       )}
     </li>

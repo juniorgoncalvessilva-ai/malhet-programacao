@@ -25,7 +25,8 @@
 }
 
 .arvore,
-.no > ul {
+.no > ul,
+.centroBraco > ul {
   display: flex;
   justify-content: center;
   margin: 0;
@@ -198,7 +199,8 @@
 }
 
 /* folhas (funções) empilhadas sob o pai, ligadas por uma haste vertical */
-.no > ul.coluna {
+.no > ul.coluna,
+.centroBraco > ul.coluna {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -251,17 +253,28 @@
 }
 
 .centroBraco {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   flex-shrink: 0;
 }
 
-.hasteLonga {
-  flex: 1;
-  width: var(--linha);
-  min-height: 0;
-  background: var(--linha-cor);
+/* o bloco do centro pode ser mais largo que o card (os filhos normais): a linha tracejada sai da lateral do card e
+   atravessa até a borda do bloco, onde começa a do braço */
+.ligacaoCentro {
+  position: absolute;
+  top: var(--meio);
+  width: calc(50% - 7rem);
+  border-top: var(--braco-linha) dashed var(--braco-cor);
+}
+
+.ligacaoEsq {
+  left: 0;
+}
+
+.ligacaoDir {
+  right: 0;
 }
 
 .bracoLado {
