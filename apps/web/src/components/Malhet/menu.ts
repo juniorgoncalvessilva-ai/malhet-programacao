@@ -68,7 +68,7 @@ export const MENU: GrupoMenu[] = [
       { titulo: 'Equipes', url: '/app/equipes', icone: Users, palavras: 'frente de trabalho encarregado movimentações' },
       { titulo: 'Organograma', url: '/app/efetivo/organograma', icone: GitFork },
       { titulo: 'Equipamentos', url: '/app/equipamentos', icone: Truck, palavras: 'máquinas veículos operador mobilização desmobilização apontador' },
-      { titulo: 'Acesso dos líderes', url: '/app/lideres', icone: KeyRound, minimo: 'planejador', palavras: 'encarregado senha link portal' },
+      { titulo: 'Links e acessos', url: '/app/lideres', icone: KeyRound, minimo: 'planejador', palavras: 'acesso dos líderes encarregado apontador emociograma senha redefinir bloquear link portal qr code' },
     ],
   },
   {

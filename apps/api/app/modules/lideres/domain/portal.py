@@ -17,7 +17,7 @@ HORAS_SESSAO = 12
 
 
 FUNCOES_DE_LIDER = re.compile(r"ENCARREG|L[IÍ]DER|MESTRE|SUPERVISOR|FEITOR", re.IGNORECASE)
-# spec 147: o apontador entra pela rota dele (/apontador/...) — pela função no efetivo ou cadastrado em Acesso dos líderes
+# spec 147: o apontador entra pela rota dele (/apontador/...) — pela função no efetivo ou cadastrado em Links e acessos
 FUNCOES_DE_APONTADOR = re.compile(r"APONTADOR|APROPRIADOR", re.IGNORECASE)
 PERFIS = ("lider", "apontador")
 
@@ -45,7 +45,7 @@ def chave_funcao(funcao: str | None) -> str:
 
 def funcao_de_apontador(funcao: str | None, funcoes: list[str] | None = None) -> bool:
     """Spec 148: a obra escolhe quais funções do efetivo entram como apontador (`funcoes`); sem escolha, vale o padrão
-    (APONTADOR/APROPRIADOR). Além delas, qualquer pessoa cadastrada como apontador em Acesso dos líderes."""
+    (APONTADOR/APROPRIADOR). Além delas, qualquer pessoa cadastrada como apontador em Links e acessos."""
     if not funcao:
         return False
     if funcoes is None:

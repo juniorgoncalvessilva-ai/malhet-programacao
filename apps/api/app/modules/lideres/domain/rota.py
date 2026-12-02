@@ -27,4 +27,4 @@ def rota(nome_contratada: str | None, codigo_obra: str) -> dict:
             # spec 147: a mesma regra, para o apontador
             "endereco_apontador": f"/apontador/{empresa}/{obra}", "endereco_apontador_empresa": f"/apontador/{empresa}",
             # spec 158: o emociograma de todo o efetivo
-            "endereco_emociograma": f"/emociograma/{empresa}/{obra}"}
+            "endereco_emociograma": f"/emociograma/{empresa}/{obra}", "endereco_emociograma_empresa": f"/emociograma/{empresa}"}

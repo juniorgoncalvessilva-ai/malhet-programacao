@@ -284,3 +284,51 @@ def definir_funcoes_apontador(s: Session, obra_id: int, funcoes: list[str] | Non
     cf.funcoes_apontador, cf.atualizado_por = lista, por[:150]
     s.flush()
     return config_apontador(s, obra_id)
+
+
+# ---- spec 162: Links e acessos — todos os que entram pelos links de matrícula, num lugar só ----------------------
+ROTAS = ("encarregado", "apontador", "emociograma")
+
+
+def acessos(s: Session, obra_id: int, termo: str | None = None) -> list[dict]:
+    """Quem entra por qualquer um dos links (encarregado, apontador, emociograma): os líderes e apontadores (automáticos e
+    cadastrados) e toda pessoa que já entrou ou teve a senha mexida; com `termo`, também quem do efetivo casar com o nome ou a
+    matrícula (para redefinir ou bloquear antes do primeiro acesso). Cada um com os links que pode usar, a senha e o último
+    acesso (e por qual link)."""
+    from app.modules.lideres.application.portal import FORA
+
+    C = ColaboradorModel
+    lideres = {x["colaborador_id"]: x for x in listar(s, obra_id) if not x.get("fora_do_efetivo")}
+    linhas = {a.colaborador_id: a for a in s.scalars(select(LiderAcessoModel).where(LiderAcessoModel.obra_id == obra_id))}
+    ids = set(lideres) | set(linhas)
+    t = " ".join((termo or "").split())
+    achados: set[int] = set()
+    if len(t) >= 2:
+        alvo = normalizar_codigo(t)
+        for p in s.scalars(select(C).where(C.obra_id == obra_id)):
+            if t.upper() in p.nome.upper() or (alvo and alvo in {normalizar_codigo(p.matricula), normalizar_codigo(p.cracha)}):
+                achados.add(p.id)
+        ids = achados  # a busca mostra quem casa, tenha ou não entrado
+    pessoas = {p.id: p for p in s.scalars(select(C).where(C.obra_id == obra_id, C.id.in_(ids or [0])))}
+    out = []
+    for cid in ids:
+        p = pessoas.get(cid)
+        if p is None:
+            continue
+        a, lid = linhas.get(cid), lideres.get(cid)
+        rotas = []
+        if lid and set(lid.get("papeis") or []) - {"apontador"}:
+            rotas.append("encarregado")
+        if lid and "apontador" in (lid.get("papeis") or []):
+            rotas.append("apontador")
+        if p.situacao not in FORA:
+            rotas.append("emociograma")
+        out.append({"colaborador_id": p.id, "nome": p.nome, "matricula": p.matricula, "funcao": p.funcao,
+                    "situacao_efetivo": p.situacao, "rotas": rotas,
+                    "papeis": [x for x in (lid.get("papeis") if lid else []) if x != "apontador"],
+                    "equipes": lid.get("equipes") if lid else [], "equipes_extras": lid.get("equipes_extras") if lid else [],
+                    "cadastrado": bool(a and a.cadastrado), "perfil": (lid or {}).get("perfil"),
+                    "situacao": _situacao(a), "ultimo_acesso": a.ultimo_acesso.isoformat() if a and a.ultimo_acesso else None,
+                    "ultima_rota": a.ultima_rota if a else None})
+    out.sort(key=lambda x: x["nome"])
+    return out

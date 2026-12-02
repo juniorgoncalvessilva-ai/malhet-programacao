@@ -22,7 +22,15 @@ def listar(s: Session = Depends(get_session), c: ContextoObra = Depends(ler)):
 
     r = rota_da_obra(s, c.obra_id)
     return {"endereco": r["endereco"], "endereco_empresa": r["endereco_empresa"], "endereco_apontador": r["endereco_apontador"],
-            "endereco_apontador_empresa": r["endereco_apontador_empresa"], "lideres": gestao.listar(s, c.obra_id)}
+            "endereco_apontador_empresa": r["endereco_apontador_empresa"], "endereco_emociograma": r["endereco_emociograma"],
+            "endereco_emociograma_empresa": r["endereco_emociograma_empresa"], "lideres": gestao.listar(s, c.obra_id)}
+
+
+@router.get("/acessos")
+def acessos(q: str | None = None, s: Session = Depends(get_session), c: ContextoObra = Depends(planejar)):
+    """Spec 162: todos os que entram pelos links de matrícula (encarregado, apontador, emociograma), com a senha e o último
+    acesso; `q` busca no efetivo inteiro (nome ou matrícula) para redefinir ou bloquear qualquer pessoa."""
+    return gestao.acessos(s, c.obra_id, q)
 
 
 class LiderIn(BaseModel):

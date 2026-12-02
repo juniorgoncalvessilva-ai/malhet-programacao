@@ -104,7 +104,7 @@ def _nome_obra(s: Session, obra_id: int) -> dict:
 
 
 def _encarregado_fora_do_efetivo(s: Session, cod: str, obras: set[int] | None, ja_tem: set[int]) -> list[ColaboradorModel]:
-    """Encarregado de equipe ativa cujo crachá não está no efetivo (aparece em Acesso dos líderes como "fora do
+    """Encarregado de equipe ativa cujo crachá não está no efetivo (aparece em Links e acessos como "fora do
     efetivo"): no primeiro acesso entra no efetivo como cadastro pendente, para o Planejamento conferir (spec 118)."""
     from app.modules.efetivo.domain.efetivo import EMPRESA_PROPRIA, Situacao
 
@@ -135,7 +135,7 @@ def funcoes_apontador(s: Session, obra_id: int) -> list[str] | None:
 
 
 def pode_apontar(s: Session, c: ColaboradorModel, acesso: LiderAcessoModel | None) -> bool:
-    """Spec 147/148: apontador = cadastrado como apontador em Acesso dos líderes ou com uma das funções que a obra escolheu."""
+    """Spec 147/148: apontador = cadastrado como apontador em Links e acessos ou com uma das funções que a obra escolheu."""
     return bool(acesso and acesso.perfil == "apontador" and acesso.cadastrado) or funcao_de_apontador(c.funcao, funcoes_apontador(s, c.obra_id))
 
 
@@ -143,7 +143,7 @@ def entrar(s: Session, matricula: str, senha: str, aparelho: str, obra_id: int |
            obras: list[int] | None = None, perfil: str = "lider") -> dict:
     """Endereço dos encarregados (specs 115, 117 e 118): a obra vem da matrícula (ou do endereço). Matrícula em mais de
     uma obra (e a senha confere nas duas) → devolve as obras para ele escolher e entrar de novo com `obra_id`.
-    Entra quem aparece em Acesso dos líderes: encarregado/responsável/supervisor de equipe ativa, líder cadastrado,
+    Entra quem aparece em Links e acessos: encarregado/responsável/supervisor de equipe ativa, líder cadastrado,
     função de liderança no efetivo e o encarregado de equipe que ainda não está no efetivo."""
     cod = normalizar_codigo(matricula)
     chave = f"{cod}:{aparelho}"
@@ -203,9 +203,9 @@ def entrar(s: Session, matricula: str, senha: str, aparelho: str, obra_id: int |
             if perfil == "colaborador":
                 raise DomainError(f"{nao_lider[0].nome}: não está no efetivo ativo desta obra. Fale com o SSMA ou o DP.", "matricula")
             if perfil == "apontador":
-                raise DomainError(f"{nao_lider[0].nome}: não está como apontador. O Planejamento inclui em Acesso dos líderes.",
+                raise DomainError(f"{nao_lider[0].nome}: não está como apontador. O Planejamento inclui em Links e acessos.",
                                   "matricula")
-            raise DomainError(f"{nao_lider[0].nome}: não está como líder de equipe. O Planejamento inclui em Acesso dos líderes.",
+            raise DomainError(f"{nao_lider[0].nome}: não está como líder de equipe. O Planejamento inclui em Links e acessos.",
                               "matricula")
         if permitidas is not None and any(c.obra_id not in permitidas for c in todos):
             raise DomainError("sua matrícula não é desta obra: entre pelo endereço da sua obra (peça ao Planejamento)", "matricula")
@@ -220,6 +220,7 @@ def entrar(s: Session, matricula: str, senha: str, aparelho: str, obra_id: int |
                                   perfil="apontador" if perfil == "apontador" else "lider")
         s.add(acesso)
     acesso.ultimo_acesso = datetime.now(timezone.utc)
+    acesso.ultima_rota = {"apontador": "apontador", "colaborador": "emociograma"}.get(perfil, "encarregado")
     s.flush()
     trocar = not acesso.senha_hash
     from app.modules.lideres.application.rotas import rota_da_obra
@@ -418,7 +419,7 @@ def pedir_equipe(s: Session, token: str | None, disciplina: str, crachas: list[s
     ped.disciplina, ped.membros, ped.observacao = disc, membros, ((observacao or "").strip()[:500] or None)
     s.flush()
     _avisar(s, p.obra_id, f"{c.nome} pediu a formação de uma equipe ({disc})",
-            f"{len(membros)} pessoa(s) apontada(s) pelo link dos líderes. Aprove ou recuse em Acesso dos líderes.", url="/app/lideres")
+            f"{len(membros)} pessoa(s) apontada(s) pelo link dos líderes. Aprove ou recuse em Links e acessos.", url="/app/lideres")
     return _pedido_out(ped)
 
 
