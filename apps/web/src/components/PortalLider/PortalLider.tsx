@@ -7,7 +7,7 @@ import { Esqueleto } from '@/components/Obra/Esqueleto';
 import { definirLogoCarimbo } from '@/components/Mobile/Fotos';
 import { Folha } from '@/components/PortalLider/Folha';
 import { API_URL } from '@/lib/api/client';
-import { type EuEmociograma, type Achado, type Destino, type EquipePortal, type Membro, type MinhasEquipes, type ObraParaEscolher, type PedidoEquipe, type PerfilPortal, type RotaPortal, type Sessao, enderecoDoPerfil, guardarObra, guardarRota, guardarToken, lerObra, lerRota, lerToken, portal, raizDoPerfil, usarPerfil } from '@/lib/portal/api';
+import { type EuEmociograma, type Achado, type Destino, type EquipePortal, type Membro, type MinhasEquipes, type ObraParaEscolher, type PedidoEquipe, type PerfilPortal, type RotaPortal, type Sessao, enderecoDoPerfil, guardarObra, guardarOrigemApp, guardarRota, guardarToken, lerObra, lerRota, lerToken, portal, raizDoPerfil, usarPerfil } from '@/lib/portal/api';
 import { PainelPortal } from '@/components/PortalLider/PainelPortal';
 import { OfertaInstalar } from '@/components/Mobile/OfertaInstalar';
 import { Emociograma } from '@/components/PortalLider/Emociograma';
@@ -111,7 +111,7 @@ export function PortalLider({ obraInicial, rota, perfil = 'lider' }: { obraInici
     }).catch(() => undefined);
   }, [obra]);
 
-  const sair = () => { guardarToken(null); setDados(null); setEtapa('entrar'); };
+  const sair = () => { guardarToken(null); guardarOrigemApp(false); setDados(null); setEtapa('entrar'); };
   const cor = info?.marca.cor || PADRAO;
   const deOnde = marcaObra ?? obra;
   const logo = deOnde && info?.marca.logos.includes('contratada') ? `${API_URL}/portal/marca/${deOnde}/logo/contratada?v=${info.marca.versao}` : null;
@@ -182,7 +182,7 @@ export function PortalLider({ obraInicial, rota, perfil = 'lider' }: { obraInici
         {naoAchou && <a href={`/${typeof window !== 'undefined' ? window.location.pathname.split('/')[1] : 'pt-BR'}${raizDoPerfil(perfil)}`} className={`${secundario} flex items-center justify-center`}>Ir para o endereço geral</a>}
         {colaborador && etapa === 'entrar' && <OfertaInstalar titulo="Instale o emociograma no celular" icone={logo} />}
         {apontador && etapa === 'entrar' && <OfertaInstalar titulo={`Instale o app do apontador${info?.marca.contratada ? ` da ${info.marca.contratada}` : ''}`} icone={logo} />}
-        {naoAchou ? null : etapa === 'entrar' ? <Entrar perfil={perfil} obraFixa={rota?.obra ? obra : null} empresa={empresaRota} onEntrou={(r) => { if (r.obra_id) usarObra(r.obra_id); if (r.trocar_senha) setEtapa('senha'); else void carregar(); }} />
+        {naoAchou ? null : etapa === 'entrar' ? <Entrar perfil={perfil} obraFixa={rota?.obra ? obra : null} empresa={empresaRota} onEntrou={(r) => { guardarOrigemApp(false); if (r.obra_id) usarObra(r.obra_id); if (r.trocar_senha) setEtapa('senha'); else void carregar(); }} />
             : etapa === 'senha' ? <CriarSenha onPronto={() => void carregar()} />
               : colaborador && dados && eu ? <Emociograma eu={eu} recarregar={carregar} cor={cor} sobre={sobre} logo={logo} empresa={empresa} obra={info?.obra ?? null} onSair={sair} />
               : dados ? <PainelPortal perfil={perfil} dados={dados} obra={info?.obra ?? null} empresa={empresa} logo={logo} onSair={sair}

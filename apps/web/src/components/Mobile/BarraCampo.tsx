@@ -2,6 +2,7 @@
 
 import { Bell, FlaskConical, GraduationCap, LayoutGrid, LifeBuoy, LogOut, Settings2, X } from 'lucide-react';
 import { RelatarProblema } from '@/components/Erros/Relatos';
+import { ModosPortal } from '@/components/Mobile/ModosPortal';
 import { abrirTutorial } from '@/components/Tutorial/Tutoriais';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -100,6 +101,7 @@ function Mais({ itens, alertas, onFechar }: { itens: ItemMobile[]; alertas: numb
           </button>
         </div>
         {relatar && <RelatarProblema onFechar={() => { setRelatar(false); onFechar(); }} />}
+        <ModosPortal />
         {telas.length > 0 && (
           <section aria-label="Todas as telas" className="grid grid-cols-3 gap-2">
             {telas.map((i) => {

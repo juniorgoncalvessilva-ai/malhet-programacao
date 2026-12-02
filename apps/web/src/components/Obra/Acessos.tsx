@@ -64,7 +64,7 @@ export function AcessosDaObra({ obraId, obraNome }: { obraId: number; obraNome: 
 
   return (
     <Painel titulo={`Quem acessa ${obraNome}?`} subtitulo={`${lista.length} pessoa${lista.length === 1 ? '' : 's'} com acesso. O papel vale só para esta obra.`}>
-      <Tabela cabecalho={['E-mail', 'Papel', 'Crachá Simova', 'Páginas', 'Desde', '']} vazio={!lista.length && (acessos.isLoading ? 'Carregando…' : 'Ninguém com acesso ainda.')}>
+      <Tabela cabecalho={['E-mail', 'Papel', 'Crachá', 'Páginas', 'Desde', '']} vazio={!lista.length && (acessos.isLoading ? 'Carregando…' : 'Ninguém com acesso ainda.')}>
         {lista.map((a) => (
           <Fragment key={a.id}>
           <tr>
@@ -134,7 +134,8 @@ export function AcessosDaObra({ obraId, obraNome }: { obraId: number; obraNome: 
         <Selecao rotulo="Papel na obra" value={form.papel} onChange={(e) => setForm({ ...form, papel: e.target.value as PapelObra })}>
           {PAPEIS.map((p) => <option key={p.valor} value={p.valor}>{p.rotulo} · {p.descricao}</option>)}
         </Selecao>
-        <Campo rotulo={form.papel === 'encarregado' ? 'Crachá Simova (obrigatório)' : 'Crachá Simova'} value={form.cracha}
+        <Campo rotulo={form.papel === 'encarregado' ? 'Crachá ou matrícula no efetivo (obrigatório)' : 'Crachá ou matrícula no efetivo'} value={form.cracha}
+          title="Liga a conta à pessoa do efetivo: no celular ela abre o modo apontador/encarregado sem matrícula e senha (spec 163)"
           required={form.papel === 'encarregado'} onChange={(e) => setForm({ ...form, cracha: e.target.value })} />
         <Campo rotulo="Senha (conta nova ou redefinir)" type="password" autoComplete="new-password" placeholder="10+ caracteres, letra e número"
           value={form.senha_inicial} onChange={(e) => setForm({ ...form, senha_inicial: e.target.value })} />

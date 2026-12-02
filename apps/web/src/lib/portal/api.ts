@@ -116,3 +116,14 @@ export interface EuEmociograma {
   registro: { data: string; estado: EstadoEmocao; rotulo: string; hora: string; meio: string } | null;
   falta: ('termo' | 'rosto')[]; assinatura: 'facial' | 'desenho'; estados: { estado: EstadoEmocao; rotulo: string; cor: string }[];
 }
+
+/**
+ * Spec 163: a sessão deste perfil veio do app do Malhet (conta logada → "Modo apontador/encarregado"). O portal mostra
+ * "Voltar ao app" no Mais; entrar pela matrícula ou sair apaga a marca.
+ */
+export function guardarOrigemApp(sim: boolean) {
+  try { if (sim) localStorage.setItem(chave('origem'), 'app'); else localStorage.removeItem(chave('origem')); } catch { /* sem storage */ }
+}
+export function veioDoApp(): boolean {
+  try { return localStorage.getItem(chave('origem')) === 'app'; } catch { return false; }
+}

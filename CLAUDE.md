@@ -114,6 +114,9 @@ gargalo · base PRAZO/CAPACIDADE · emitir.
   Links e acessos (spec 162, `/app/lideres`, antes "Acesso dos líderes"): os três links (encarregado, apontador, emociograma) em
   `CartaoLink` e todos os acessos (`GET /lideres/acessos?q=`, `gestao.acessos`: links que pode usar, senha, último acesso e
   `lider_acesso.ultima_rota`), redefinir/bloquear qualquer pessoa do efetivo (vale nos três links).
+  Modo apontador/encarregado pela conta (spec 163, `lideres/application/modo.py`): conta do Malhet ligada ao efetivo pelo crachá
+  em Acessos e usuários (`acesso_obra.cracha`) abre o portal sem matrícula/senha (`GET /lideres/modos`, `POST /lideres/modo` →
+  sessão do portal em nome da pessoa; planejador/admin abrem os dois); `ModosPortal` no Início e no Mais do `/m`, "Voltar ao app" no portal.
 - Organograma: `components/Obra/OrganogramaArvore.tsx` (recolher por nível, folhas empilhadas, zoom/arrastar/tela cheia).
   Quadro de totais no fim da planilha do efetivo é ignorado (`e_quadro_de_totais`). Spec 017. Editar equipes pelo
   organograma (`EdicaoOrganograma`; `POST/DELETE /equipes/{id}/membros`, mover com `de_equipe_id`). Spec 049. Arrastar e

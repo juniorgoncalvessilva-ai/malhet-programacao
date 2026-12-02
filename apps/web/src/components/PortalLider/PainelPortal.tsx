@@ -1,6 +1,6 @@
 'use client';
 
-import { BarChart3, Camera, ChevronRight, ClipboardCheck, FolderOpen, Home, LayoutGrid, LogOut, Truck, UserPlus, Users, X, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, BarChart3, Camera, ChevronRight, ClipboardCheck, FolderOpen, Home, LayoutGrid, LogOut, Truck, UserPlus, Users, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Calculado, type MemoriaCalculo } from '@/components/Obra/Calculado';
@@ -8,7 +8,7 @@ import { Esqueleto } from '@/components/Obra/Esqueleto';
 import { type TelaApontador, TelaDoApontador, useDadosApontador } from '@/components/PortalLider/Apontador';
 import { FotosAtividade } from '@/components/PortalLider/FotosAtividade';
 import { ProjetosPortal } from '@/components/PortalLider/ProjetosPortal';
-import { type EquipamentosApontador, type MinhasEquipes, type PerfilPortal, portal } from '@/lib/portal/api';
+import { type EquipamentosApontador, type MinhasEquipes, type PerfilPortal, portal, veioDoApp } from '@/lib/portal/api';
 
 const saudacao = () => { const h = new Date().getHours(); return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; };
 const dataLonga = () => new Date().toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -47,6 +47,8 @@ export function PainelPortal({ perfil, dados, obra, empresa, logo, telaEquipe, o
   const [tela, setTela] = useState<Tela>('inicio');
   const [criar, setCriar] = useState(false);
   const [mais, setMais] = useState(false);
+  const [doApp, setDoApp] = useState(false); // spec 163: abriu pelo app do Malhet (conta logada)
+  useEffect(() => setDoApp(veioDoApp()), []);
   const ap = useDadosApontador(perfil === 'apontador'); // só busca na rota do apontador
   useEffect(() => { window.scrollTo({ top: 0 }); }, [tela]);
   const ir = (t: Tela, opcoes?: { criar?: boolean }) => { setCriar(!!opcoes?.criar); setTela(t); setMais(false); };
@@ -128,6 +130,10 @@ export function PainelPortal({ perfil, dados, obra, empresa, logo, telaEquipe, o
                   );
                 })}
               </section>
+            )}
+            {doApp && (
+              <button type="button" onClick={() => window.location.assign(`/${window.location.pathname.split('/')[1] || 'pt-BR'}/m`)}
+                className="flex h-12 items-center justify-center gap-2 rounded-full bg-m-accent-strong text-[14px] font-semibold text-m-on-accent"><ArrowLeft size={16} /> Voltar ao app Malhet</button>
             )}
             <button type="button" onClick={onSair} className="flex h-12 items-center justify-center gap-2 rounded-full border border-m-stroke text-[14px] font-semibold text-m-text-secondary"><LogOut size={16} /> Sair</button>
             <span className="text-center text-[12px] text-m-text-muted">{empresa !== 'Malhet' && <><b>{empresa}</b> · </>}com Malhet</span>

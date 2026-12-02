@@ -33,6 +33,26 @@ def acessos(q: str | None = None, s: Session = Depends(get_session), c: Contexto
     return gestao.acessos(s, c.obra_id, q)
 
 
+@router.get("/modos")
+def modos(s: Session = Depends(get_session), c: ContextoObra = Depends(ler)):
+    """Spec 163: modos (apontador, encarregado) que a conta abre no celular, pelo crachá dela na obra."""
+    from app.modules.lideres.application import modo
+
+    return modo.modos(s, c.obra_id, c.usuario.id, c.papel.value)
+
+
+class ModoIn(BaseModel):
+    perfil: str = Field(..., max_length=10)
+
+
+@router.post("/modo")
+def abrir_modo(d: ModoIn, s: Session = Depends(get_session), c: ContextoObra = Depends(ler)):
+    """Spec 163: abre o modo apontador/encarregado com a conta do Malhet (sessão do portal em nome da pessoa do crachá)."""
+    from app.modules.lideres.application import modo
+
+    return modo.abrir(s, c.obra_id, c.usuario.id, c.papel.value, d.perfil)
+
+
 class LiderIn(BaseModel):
     colaborador_id: int
     equipes: list[int] = []

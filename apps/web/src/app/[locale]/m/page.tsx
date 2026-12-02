@@ -13,6 +13,7 @@ import { Avatar } from '@/components/Perfil/Avatar';
 import { nomeDe, usePerfil } from '@/lib/perfil';
 import { useContagemNotificacoes } from '@/lib/notificacoes';
 import { Esqueleto } from '@/components/Obra/Esqueleto';
+import { ModosPortal } from '@/components/Mobile/ModosPortal';
 
 const saudacao = () => { const h = new Date().getHours(); return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; };
 
@@ -138,6 +139,7 @@ export default function CampoInicio() {
         )}
       </div>
 
+      <ModosPortal titulo="Abrir como" soOsQuePode />
       <h2 className="mt-1 text-[13px] font-semibold leading-[18px] text-m-text-secondary">Atalhos</h2>
       <div className="grid grid-cols-3 gap-2 pb-2">
         {ATALHOS.filter((a) => ver(a.tela)).map((a) => {
