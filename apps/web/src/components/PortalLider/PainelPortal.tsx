@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, BarChart3, Camera, ChevronRight, ClipboardCheck, FolderOpen, Home, LayoutGrid, LogOut, Truck, UserPlus, Users, X, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, BarChart3, Camera, ChevronRight, ClipboardCheck, FolderOpen, Home, LayoutGrid, LogOut, Truck, UserPlus, UserX, Users, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Calculado, type MemoriaCalculo } from '@/components/Obra/Calculado';
@@ -23,7 +23,7 @@ const BARRA: Record<Exclude<PerfilPortal, 'colaborador'>, { esq: ItemBarra[]; de
     esq: [{ tela: 'inicio', titulo: 'Início', icone: Home }, { tela: 'equipes', titulo: 'Equipes', icone: Users }],
     destaque: { tela: 'presenca', titulo: 'Presença', icone: ClipboardCheck },
     dir: [{ tela: 'equipamentos', titulo: 'Equip.', icone: Truck }],
-    mais: [{ tela: 'fotos', titulo: 'Fotos da atividade', icone: Camera }, { tela: 'producao', titulo: 'Produção', icone: BarChart3 },
+    mais: [{ tela: 'ausencias', titulo: 'Quem mais falta', icone: UserX }, { tela: 'fotos', titulo: 'Fotos da atividade', icone: Camera }, { tela: 'producao', titulo: 'Produção', icone: BarChart3 },
       { tela: 'projetos', titulo: 'Projetos', icone: FolderOpen }],
   },
   lider: {
@@ -256,6 +256,7 @@ function InicioApontador({ estado, ir }: { estado: ReturnType<typeof useDadosApo
           texto={!eq ? 'Carregando…' : eq.itens.length ? `${faltamEq} de ${eq.itens.length} sem o dia apontado` : 'Nenhum equipamento mobilizado na obra'} onClick={() => ir('equipamentos')} />
         <Fazer icone={Camera} titulo="Registrar atividade" tom="acento" texto="Foto, frente e o que foi feito" onClick={() => ir('fotos')} />
         <Fazer icone={BarChart3} titulo="Conferir a produção" tom="info" texto="Programado × realizado da semana" onClick={() => ir('producao')} />
+        <Fazer icone={UserX} titulo="Quem mais falta" texto="Ausências por pessoa no período, com o motivo" onClick={() => ir('ausencias')} />
         <Fazer icone={UserPlus} titulo="Criar equipe" texto="Vale na hora, no padrão de nome da obra" onClick={() => ir('equipes', { criar: true })} />
       </div>
       <Atalhos itens={[{ titulo: 'Equipes', icone: Users, onClick: () => ir('equipes') }, { titulo: 'Produção', icone: BarChart3, onClick: () => ir('producao') },

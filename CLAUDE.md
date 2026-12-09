@@ -117,6 +117,11 @@ gargalo · base PRAZO/CAPACIDADE · emitir.
   Modo apontador/encarregado pela conta (spec 163, `lideres/application/modo.py`): conta do Malhet ligada ao efetivo pelo crachá
   em Acessos e usuários (`acesso_obra.cracha`) abre o portal sem matrícula/senha (`GET /lideres/modos`, `POST /lideres/modo` →
   sessão do portal em nome da pessoa; planejador/admin abrem os dois); `ModosPortal` no Início e no Mais do `/m`, "Voltar ao app" no portal.
+  Apontador (spec 164): Presença com filtro Todos|Ausentes|Presentes; leitura do crachá ainda na fila do aparelho entra na
+  lista ("aguardando envio", fila enviada antes de recarregar, 30 s) e o servidor não grava manual sobre presença (`ja_registrada`);
+  "Quem mais falta" (`presenca/domain/ausencias.py::ranking`, `/presenca/ausencias`, `/portal/apontador/ausencias`: dia trabalhado =
+  obra com presença/falta, ausência = sem presença, sem registro = sem falta lançada); Equipes agrupadas por setor/disciplina/
+  engenheiro (= responsável) e "Líderes da equipe" (`apontador.lideranca`, `POST /portal/apontador/equipes/{id}/lideranca`).
 - Organograma: `components/Obra/OrganogramaArvore.tsx` (recolher por nível, folhas empilhadas, zoom/arrastar/tela cheia).
   Quadro de totais no fim da planilha do efetivo é ignorado (`e_quadro_de_totais`). Spec 017. Editar equipes pelo
   organograma (`EdicaoOrganograma`; `POST/DELETE /equipes/{id}/membros`, mover com `de_equipe_id`). Spec 049. Arrastar e

@@ -76,6 +76,10 @@ def equipes(s: Session, token: str | None, data: date | None) -> dict:
     pessoas = _por_codigo(s, obra)
     por_id = {x.id: x for x in pessoas.values()}
     po = lambda x, cod, nome, eid, papel=None: _pessoa_out(x, cod, nome, presentes, papel, faltas, emprestimos, eid)  # noqa: E731
+    from app.modules.efetivo.infra.models import SetorObraModel, SubsetorObraModel
+
+    setores = dict(s.execute(select(SetorObraModel.id, SetorObraModel.nome).where(SetorObraModel.obra_id == obra)).all())
+    disciplinas = dict(s.execute(select(SubsetorObraModel.id, SubsetorObraModel.nome).where(SubsetorObraModel.obra_id == obra)).all())
     lista, alocados = [], set()
     for e in s.scalars(select(EquipeModel).where(EquipeModel.obra_id == obra, EquipeModel.ativo.is_(True)).order_by(EquipeModel.nome)):
         gente = []
@@ -94,7 +98,13 @@ def equipes(s: Session, token: str | None, data: date | None) -> dict:
         recebidos = [po(por_id[cid], por_id[cid].cracha or por_id[cid].matricula, por_id[cid].nome, emp["de_equipe_id"])
                      for cid, emp in emprestimos.items() if emp["para_equipe_id"] == e.id and cid in por_id]
         aqui = [g for g in gente if not (g["emprestimo"] and g["emprestimo"]["para_equipe_id"] != e.id)] + recebidos
+        lider = por_id.get(e.responsavel_id) if e.responsavel_id else None
+        sup = por_id.get(e.supervisor_id) if e.supervisor_id else None
         lista.append({"id": e.id, "nome": e.nome, "encarregado": e.encarregado_nome, "pessoas": gente, "recebidos": recebidos,
+                      # spec 164: agrupar por setor, disciplina ou engenheiro e trocar os líderes pelo apontador
+                      "encarregado_cracha": e.encarregado_cracha, "setor": setores.get(e.setor_id), "disciplina": disciplinas.get(e.subsetor_id),
+                      "responsavel": lider.nome if lider else (e.responsavel or None), "responsavel_id": e.responsavel_id,
+                      "supervisor": sup.nome if sup else None, "supervisor_id": e.supervisor_id,
                       "presentes": sum(1 for g in aqui if g["presenca"]), "faltas": sum(1 for g in gente if g["falta"]),
                       "cedidos": sum(1 for g in gente if g["emprestimo"]), "total": len(gente)})
     sem = [po(x, x.cracha or x.matricula, x.nome, None)
@@ -237,6 +247,9 @@ def presenca(s: Session, token: str | None, data: date | None, colaborador_id: i
     if presente:
         if x.situacao in FORA:
             raise DomainError(f"{x.nome} está {x.situacao.lower()} no efetivo", "colaborador_id")
+        ja = manual.presentes(s, obra, dia).get(x.id)
+        if ja:  # spec 164: já lida (crachá NFC, código, rosto) ou já apontada: não vira presença manual por cima
+            return {"ok": True, "presenca": ja, "ja_registrada": True}
         from app.modules.presenca.application import apontamento as apt
 
         eq = apt.equipe_do_dia(s, obra, x.id, dia)
@@ -299,3 +312,53 @@ def producao(s: Session, token: str | None) -> dict:
             if linhas:
                 areas.append({"local": f"{loc['codigo']} · {loc['descricao']}", "area": f"{a['codigo']} · {a['descricao']}", "linhas": linhas})
     return {"programacao": {"id": p.id, "titulo": v["titulo"]}, "dias": dias, "areas": areas}
+
+
+PAPEIS_LIDER = {"encarregado": "Encarregado", "supervisor": "Supervisor", "responsavel": "Engenheiro/Responsável"}
+
+
+def lideranca(s: Session, token: str | None, equipe_id: int, papel: str, cracha: str | None) -> dict:
+    """Spec 164: o apontador troca quem lidera a equipe — engenheiro/responsável, supervisor ou encarregado — escolhendo no
+    efetivo ativo. Encarregado é obrigatório (a equipe não fica sem); quem vira encarregado sai de membro desta e de outras
+    equipes (histórico pelo Alocador); o encarregado anterior deixa a equipe (o apontador o inclui em outra se for o caso).
+    Responsável e supervisor podem ser tirados (vazio). O Planejamento é avisado."""
+    if papel not in PAPEIS_LIDER:
+        raise DomainError("escolha engenheiro/responsável, supervisor ou encarregado", "papel")
+    obra, c, por = _ap(s, token)
+    e = _equipe(s, obra, equipe_id)
+    x = None
+    if cracha:
+        x = _pessoa(s, obra, cracha)
+        if x is None or x.situacao in FORA:
+            raise DomainError("escolha a pessoa no efetivo ativo da obra", "cracha")
+    elif papel == "encarregado":
+        raise DomainError("a equipe precisa de um encarregado: escolha quem assume", "cracha")
+    antes: str | None
+    if papel == "responsavel":
+        antigo = s.get(ColaboradorModel, e.responsavel_id) if e.responsavel_id else None
+        antes = antigo.nome if antigo else e.responsavel
+        e.responsavel_id = x.id if x else None
+        e.lider = x
+        e.responsavel = x.nome[:150] if x else None
+    elif papel == "supervisor":
+        antigo = s.get(ColaboradorModel, e.supervisor_id) if e.supervisor_id else None
+        antes = antigo.nome if antigo else None
+        e.supervisor_id = x.id if x else None
+        e.supervisor = x
+    else:
+        cods = _codigos(x)
+        if e.encarregado_cracha in cods:
+            raise DomainError(f"{x.nome} já é o encarregado da {e.nome}", "cracha")
+        antes = e.encarregado_nome
+        al = Alocador(s, obra, por)
+        for outra in s.scalars(select(EquipeModel).where(EquipeModel.obra_id == obra)):
+            for mb in [m for m in outra.membros if m.cracha in cods]:
+                outra.membros.remove(mb)  # vira o encarregado: deixa de ser membro (desta ou de outra)
+                if outra.id != e.id:
+                    al.registrar(mb.cracha, outra, e)
+        e.encarregado_cracha, e.encarregado_nome = x.cracha or x.matricula, x.nome[:150]
+    s.flush()
+    rot = PAPEIS_LIDER[papel]
+    agora = x.nome if x else "ninguém"
+    _avisar(s, obra, f"{c.nome} (apontador) trocou o {rot.lower()} da {e.nome}", f"{antes or 'ninguém'} → {agora}.")
+    return {"ok": True, "papel": papel, "antes": antes, "agora": x.nome if x else None}

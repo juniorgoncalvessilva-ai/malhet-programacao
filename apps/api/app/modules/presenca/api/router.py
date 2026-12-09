@@ -518,6 +518,15 @@ def identificar(cid: int, d: IdentificacaoIn, s: Session = Depends(get_session),
     return {"id": cid, "codigo": i.codigo, "nfc": i.nfc_serial, "face": bool(i.face_descritor)}
 
 
+@router.get("/ausencias")
+def ausencias(de: date | None = None, ate: date | None = None, equipe_id: int | None = None, s: Session = Depends(get_session),
+              c: ContextoObra = Depends(ler)):
+    """Spec 164: quem mais falta no período (o mesmo indicador do apontador)."""
+    from app.modules.presenca.application import ausencias as aus
+
+    return aus.indicador(s, c.obra_id, de, ate, equipe_id)
+
+
 @router.get("/apontamentos")
 def apontamentos(de: date | None = None, ate: date | None = None, s: Session = Depends(get_session), c: ContextoObra = Depends(ler)):
     """Faltas e empréstimos entre equipes no período (spec 152), com a memória: por motivo, justificadas, cedidos e recebidos."""

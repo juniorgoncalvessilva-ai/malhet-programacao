@@ -435,6 +435,29 @@ def ap_tirar(d: IncluirIn, s: Session = Depends(get_session), x_portal_token: st
     return r
 
 
+class LiderancaIn(BaseModel):
+    papel: str = Field(..., max_length=12)  # encarregado | supervisor | responsavel
+    cracha: str | None = Field(None, max_length=30)  # vazio = tira (só supervisor e responsável)
+
+
+@publico.post("/apontador/equipes/{equipe_id}/lideranca")
+def ap_lideranca(equipe_id: int, d: LiderancaIn, s: Session = Depends(get_session), x_portal_token: str | None = Header(None)):
+    """Spec 164: o apontador troca o engenheiro/responsável, o supervisor ou o encarregado da equipe."""
+    r = ap.lideranca(s, x_portal_token, equipe_id, d.papel, d.cracha)
+    _mudou(x_portal_token)
+    return r
+
+
+@publico.get("/apontador/ausencias")
+def ap_ausencias(de: date | None = None, ate: date | None = None, equipe_id: int | None = None, s: Session = Depends(get_session),
+                 x_portal_token: str | None = Header(None)):
+    """Spec 164: quem mais falta no período (dias trabalhados × presença, faltas por motivo e sem registro)."""
+    from app.modules.presenca.application import ausencias
+
+    obra, _c, _por = ap._ap(s, x_portal_token)
+    return ausencias.indicador(s, obra, de, ate, equipe_id)
+
+
 class PresencaIn(BaseModel):
     data: date | None = None
     colaborador_id: int

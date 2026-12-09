@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, ChevronDown, Search, UserMinus, UserPlus, Users, X } from 'lucide-react';
+import { Check, ChevronDown, Search, UserCog, UserMinus, UserPlus, Users, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Calculado, type MemoriaCalculo } from '@/components/Obra/Calculado';
@@ -8,8 +8,9 @@ import { Esqueleto } from '@/components/Obra/Esqueleto';
 import { Folha } from '@/components/PortalLider/Folha';
 import { PainelLeitura } from '@/components/Presenca/PainelLeitura';
 import { type Resultado, type TransportePresenca, usePresencaCom } from '@/lib/presenca/usePresenca';
+import { type LeituraLocal, leiturasDoDia, sincronizar } from '@/lib/presenca/offline';
 import { FotosAtividade } from '@/components/PortalLider/FotosAtividade';
-import { type Achado, type DadosApontador, type EquipamentoDia, type EquipamentosApontador, type EquipeApontador, type MotivoFalta, type PessoaApontador,
+import { type Achado, type DadosApontador, type EquipamentoDia, type EquipamentosApontador, type EquipeApontador, type Ausencias, type LinhaAusencia, type MotivoFalta, type PessoaApontador,
   type Producao, portal } from '@/lib/portal/api';
 
 const semAcento = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
@@ -21,7 +22,7 @@ const hora = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: 
 const num = (v: number | null | undefined) => (v == null ? '—' : v.toLocaleString('pt-BR', { maximumFractionDigits: 2 }));
 export const isoLocal = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-export type TelaApontador = 'presenca' | 'equipes' | 'equipamentos' | 'fotos' | 'producao';
+export type TelaApontador = 'presenca' | 'equipes' | 'equipamentos' | 'fotos' | 'producao' | 'ausencias';
 
 /** Os últimos 7 dias (o apontador corrige a semana; mais para trás é com o Planejamento). */
 function useDias() {
@@ -55,7 +56,7 @@ export function useDadosApontador(ativo = true) {
   return { dia, setDia, dados, setDados, carregar };
 }
 
-const TITULOS: Record<TelaApontador, string> = { presenca: 'Presença', equipes: 'Equipes', equipamentos: 'Equipamentos', fotos: 'Fotos da atividade', producao: 'Produção' };
+const TITULOS: Record<TelaApontador, string> = { presenca: 'Presença', equipes: 'Equipes', equipamentos: 'Equipamentos', fotos: 'Fotos da atividade', producao: 'Produção', ausencias: 'Quem mais falta' };
 
 /**
  * Rota do apontador (spec 147): a obra inteira no celular — presença de todo o efetivo, equipes (cria e remaneja), o dia de
@@ -77,9 +78,13 @@ export function TelaDoApontador({ tela, obra, estado, criarAoAbrir }: {
   const equipeValida = equipeSel != null && dados?.equipes.some((e) => e.id === equipeSel) ? equipeSel : null;
   const lendo = tela === 'presenca' && modo === 'ler';
   const hoje = isoLocal(new Date());
-  const trocarModo = (m: 'equipe' | 'ler') => {
+  const trocarModo = async (m: 'equipe' | 'ler') => {
     setModo(m);
     if (m === 'ler' && dia !== hoje) setDia(hoje); // leitura de crachá/rosto é sempre do dia de hoje
+    if (m === 'equipe' && dados) {
+      // spec 164: o que foi lido (NFC/código/rosto) sobe antes de a lista recarregar — senão aparecia sem presença e liberava o manual
+      try { await sincronizar(<T,>(c: string, corpo: unknown) => portal<T>(caminhoPortal(c), { method: 'POST', body: corpo }), dados.obra_id); } catch { /* sem rede: a lista junta a fila do aparelho */ }
+    }
     if (m === 'equipe') void carregar(); // o que foi lido aparece nas equipes
   };
   return (
@@ -88,7 +93,7 @@ export function TelaDoApontador({ tela, obra, estado, criarAoAbrir }: {
       {tela === 'presenca' && (
         <div role="tablist" aria-label="Como apontar a presença" className="grid grid-cols-2 gap-1 rounded-full bg-m-surface-active p-1">
           {([['equipe', 'Por equipe'], ['ler', 'Ler presença']] as const).map(([k, r]) => (
-            <button key={k} type="button" role="tab" aria-selected={modo === k} onClick={() => trocarModo(k)}
+            <button key={k} type="button" role="tab" aria-selected={modo === k} onClick={() => void trocarModo(k)}
               className={`h-10 rounded-full text-[14px] font-semibold ${modo === k ? 'bg-m-surface text-m-text-primary shadow-sm' : 'text-m-text-secondary'}`}>{r}</button>
           ))}
         </div>
@@ -99,6 +104,7 @@ export function TelaDoApontador({ tela, obra, estado, criarAoAbrir }: {
         : tela === 'presenca' ? (dados ? <Presenca dados={dados} dia={dia} onMudou={setDados} recarregar={carregar} equipeSel={equipeValida} /> : <Esqueleto className="h-60 w-full" />)
         : tela === 'equipes' ? (dados ? <Equipes dados={dados} recarregar={carregar} criarAoAbrir={criarAoAbrir} /> : <Esqueleto className="h-60 w-full" />)
           : tela === 'equipamentos' ? <Equipamentos dia={dia} />
+            : tela === 'ausencias' ? <IndicadorAusencias />
             : tela === 'fotos' ? <FotosAtividade obra={obra} /> : <ProducaoAba />}
     </>
   );
@@ -179,9 +185,49 @@ function SeletorEquipe({ dados, valor, onEscolher }: { dados: DadosApontador; va
   );
 }
 
-function Presenca({ dados, dia, onMudou, recarregar, equipeSel }: {
+/**
+ * Spec 164: leituras deste aparelho (NFC, código, rosto) que ainda não subiram entram na lista como presença lida — sem isso a
+ * pessoa aparecia sem presença e o apontador conseguia marcar à mão por cima do crachá.
+ */
+function mesclarFila(d: DadosApontador, fila: Map<number, LeituraLocal>): DadosApontador {
+  if (!fila.size) return d;
+  const troca = (x: PessoaApontador): PessoaApontador => {
+    const l = x.colaborador_id && !x.presenca ? fila.get(x.colaborador_id) : undefined;
+    return l ? { ...x, presenca: { hora: l.hora, meio: l.meio, por: l.enviada ? 'este celular' : 'este celular · aguardando envio' }, falta: null } : x;
+  };
+  const equipes = d.equipes.map((e) => {
+    const pessoas = e.pessoas.map(troca);
+    const recebidos = (e.recebidos ?? []).map(troca);
+    const aqui = [...pessoas.filter((x) => !(x.emprestimo && x.emprestimo.para_equipe_id !== e.id)), ...recebidos];
+    return { ...e, pessoas, recebidos, presentes: aqui.filter((x) => x.presenca).length };
+  });
+  const sem_equipe = d.sem_equipe.map(troca);
+  const todos = [...equipes.flatMap((e) => e.pessoas), ...sem_equipe];
+  return { ...d, equipes, sem_equipe, presentes: todos.filter((x) => x.presenca).length };
+}
+
+type FiltroPresenca = 'todos' | 'ausentes' | 'presentes';
+
+function Presenca({ dados: doServidor, dia, onMudou, recarregar, equipeSel }: {
   dados: DadosApontador; dia: string; onMudou: (d: DadosApontador) => void; recarregar: () => Promise<void>; equipeSel: number | null;
 }) {
+  const [fila, setFila] = useState<Map<number, LeituraLocal>>(new Map());
+  useEffect(() => {
+    let vivo = true;
+    if (dia !== isoLocal(new Date())) { setFila(new Map()); return () => { vivo = false; }; }
+    leiturasDoDia(doServidor.obra_id, dia)
+      .then((ls) => { if (vivo) setFila(new Map(ls.filter((l) => l.valida !== false && !l.erro).map((l) => [l.colaborador_id, l]))); })
+      .catch(() => undefined);
+    return () => { vivo = false; };
+  }, [doServidor, dia]);
+  // spec 164: crachá lido em outro celular aparece sem precisar sair da tela (a cada 30 s, com a tela à vista)
+  useEffect(() => {
+    if (dia !== isoLocal(new Date())) return undefined;
+    const t = setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine !== false) void recarregar(); }, 30000);
+    return () => clearInterval(t);
+  }, [dia, recarregar]);
+  const dados = useMemo(() => mesclarFila(doServidor, fila), [doServidor, fila]);
+  const [filtro, setFiltro] = useState<FiltroPresenca>('todos');
   const [busca, setBusca] = useState('');
   const [aberta, setAberta] = useState<number | 'sem' | null>(dados.equipes[0]?.id ?? null);
   const [enviando, setEnviando] = useState<number | null>(null);
@@ -191,12 +237,19 @@ function Presenca({ dados, dia, onMudou, recarregar, equipeSel }: {
   const [fora, setFora] = useState('');
   const sel = equipeSel != null ? dados.equipes.find((e) => e.id === equipeSel) ?? null : null;
   const t = semAcento(busca.trim());
-  const filtra = (ps: PessoaApontador[]) => (t ? ps.filter((p) => semAcento(`${p.nome} ${p.matricula ?? ''} ${p.cracha}`).includes(t)) : ps);
+  const ausente = (p: PessoaApontador, e: EquipeApontador | null) => !p.presenca && !(p.emprestimo && (!e || p.emprestimo.para_equipe_id !== e.id));
+  const peloFiltro = (ps: PessoaApontador[], e: EquipeApontador | null) => (filtro === 'todos' ? ps
+    : filtro === 'presentes' ? ps.filter((p) => !!p.presenca) : ps.filter((p) => ausente(p, e)));
+  const filtra = (ps: PessoaApontador[], e: EquipeApontador | null = null) => {
+    const f = peloFiltro(ps, e);
+    return t ? f.filter((p) => semAcento(`${p.nome} ${p.matricula ?? ''} ${p.cracha}`).includes(t)) : f;
+  };
   const marcar = async (p: PessoaApontador, presente: boolean) => {
     if (!p.colaborador_id) { toast.error(`${p.nome} não está no efetivo: peça ao Planejamento para cadastrar`); return; }
     setEnviando(p.colaborador_id);
     try {
-      const r = await portal<{ presenca: PessoaApontador['presenca'] }>('/apontador/presenca', { method: 'POST', body: { data: dia, colaborador_id: p.colaborador_id, presente } });
+      const r = await portal<{ presenca: PessoaApontador['presenca']; ja_registrada?: boolean }>('/apontador/presenca', { method: 'POST', body: { data: dia, colaborador_id: p.colaborador_id, presente } });
+      if (r.ja_registrada && r.presenca) toast.info(`${p.nome.split(' ')[0]} já estava presente: ${r.presenca.meio === 'manual' ? 'apontado' : `lido (${r.presenca.meio})`} às ${hora(r.presenca.hora)}`);
       const troca = (x: PessoaApontador) => (x.colaborador_id === p.colaborador_id ? { ...x, presenca: r.presenca, falta: r.presenca ? null : x.falta } : x);
       const equipes = dados.equipes.map((e) => {
         const pessoas = e.pessoas.map(troca);
@@ -226,7 +279,7 @@ function Presenca({ dados, dia, onMudou, recarregar, equipeSel }: {
         <div className="min-w-0">
           <span className="block text-[15px] font-medium leading-5">{p.nome}{p.papel === 'encarregado' && <span className="ml-1.5 text-[11.5px] font-semibold uppercase text-m-accent">enc.</span>}</span>
           <span className="block text-[12.5px] text-m-text-muted">{[p.matricula ?? p.cracha, p.funcao].filter(Boolean).join(' · ')}
-            {p.presenca ? ` · ${lida ? `${p.presenca.meio} ${hora(p.presenca.hora)}` : `apontado ${hora(p.presenca.hora)}`}` : ''}</span>
+            {p.presenca ? ` · ${lida ? `${p.presenca.meio} ${hora(p.presenca.hora)}` : `apontado ${hora(p.presenca.hora)}`}${p.presenca.por.includes('aguardando') ? ' · aguardando envio' : ''}` : ''}</span>
           {p.falta && <span className="block text-[12.5px] font-semibold text-m-warning">Falta · {p.falta.rotulo}{p.falta.observacao ? ` — ${p.falta.observacao}` : ''}</span>}
           {cedido && <span className="block text-[12.5px] font-semibold text-m-accent">Emprestado hoje à {p.emprestimo!.para_equipe}</span>}
           {recebido && p.emprestimo && <span className="block text-[12.5px] font-semibold text-m-accent">Emprestado da {p.emprestimo.de_equipe ?? 'sem equipe'} · {p.emprestimo.justificativa}</span>}
@@ -253,16 +306,17 @@ function Presenca({ dados, dia, onMudou, recarregar, equipeSel }: {
   };
 
   const grupo = (chave: number | 'sem', titulo: string, sub: string, pessoas: PessoaApontador[], equipe?: EquipeApontador, sempreAberto = false) => {
-    const lista = filtra(pessoas);
-    const recebidos = filtra(equipe?.recebidos ?? []);
-    if (t && !lista.length && !recebidos.length) return null;
-    const aberto = sempreAberto || !!t || aberta === chave;
+    const lista = filtra(pessoas, equipe ?? null);
+    const recebidos = filtra(equipe?.recebidos ?? [], equipe ?? null);
+    const filtrando = !!t || filtro !== 'todos';
+    if (filtrando && !lista.length && !recebidos.length && !sempreAberto) return null;
+    const aberto = sempreAberto || filtrando || aberta === chave;
     const pres = equipe ? equipe.presentes : pessoas.filter((p) => p.presenca).length;
     const tot = equipe ? pessoas.length - (equipe.cedidos ?? 0) + (equipe.recebidos ?? []).length : pessoas.length;
     const semApontar = pessoas.filter((p) => !p.presenca && !p.falta && !p.emprestimo).length;
     return (
       <section key={String(chave)} className={cartao}>
-        <button type="button" onClick={() => !sempreAberto && setAberta(aberto && !t ? null : chave)} aria-expanded={aberto} className="flex items-center gap-3 px-4 py-3 text-left">
+        <button type="button" onClick={() => !sempreAberto && setAberta(aberto && !filtrando ? null : chave)} aria-expanded={aberto} className="flex items-center gap-3 px-4 py-3 text-left">
           <div className="min-w-0 flex-1"><b className="block truncate text-[15.5px]">{titulo}</b><span className="block truncate text-[12.5px] text-m-text-muted">{sub}
             {equipe?.faltas ? ` · ${equipe.faltas} falta(s)` : ''}{equipe?.cedidos ? ` · ${equipe.cedidos} cedido(s)` : ''}{equipe?.recebidos?.length ? ` · ${equipe.recebidos.length} recebido(s)` : ''}</span></div>
           <span className={`rounded-full px-2.5 py-1 text-[12.5px] font-semibold tabular-nums ${pres === tot && tot ? 'bg-m-success-subtle text-m-success' : 'bg-m-surface-active text-m-text-secondary'}`}>{pres}/{tot}</span>
@@ -270,7 +324,7 @@ function Presenca({ dados, dia, onMudou, recarregar, equipeSel }: {
         </button>
         {aberto && (
           <>
-            {equipe && semApontar > 0 && !t && (
+            {equipe && semApontar > 0 && !filtrando && (
               <div className="mx-4 mb-2 grid grid-cols-2 gap-2">
                 <button type="button" onClick={() => void marcarTodos(equipe)} className="h-10 rounded-full border border-m-accent-strong text-[13px] font-semibold text-m-accent">Todos presentes</button>
                 <button type="button" onClick={() => setFechar(equipe)} className="h-10 rounded-full border border-m-warning text-[13px] font-semibold text-m-warning">Falta p/ quem não veio</button>
@@ -279,6 +333,7 @@ function Presenca({ dados, dia, onMudou, recarregar, equipeSel }: {
             <ul className="flex flex-col border-t border-m-stroke-subtle">
               {lista.map((p) => linha(p, equipe ?? null))}
               {recebidos.map((p) => linha(p, equipe ?? null, true))}
+              {!lista.length && !recebidos.length && <li className="px-4 py-3 text-[13.5px] text-m-text-muted">{filtro === 'ausentes' ? 'Ninguém ausente nesta equipe.' : filtro === 'presentes' ? 'Ninguém presente ainda.' : 'Ninguém aqui.'}</li>}
             </ul>
           </>
         )}
@@ -307,6 +362,21 @@ function Presenca({ dados, dia, onMudou, recarregar, equipeSel }: {
           className="h-12 min-w-0 flex-1 border-0 bg-transparent p-0 text-[16px] outline-none focus:ring-0" />
         {busca && <button type="button" aria-label="Limpar a busca" onClick={() => setBusca('')}><X size={18} /></button>}
       </label>
+      {(() => {
+        const base = sel ? [...sel.pessoas.map((p) => [p, sel] as const), ...(sel.recebidos ?? []).map((p) => [p, sel] as const)]
+          : [...dados.equipes.flatMap((e) => [...e.pessoas.map((p) => [p, e] as const), ...(e.recebidos ?? []).map((p) => [p, e] as const)]), ...dados.sem_equipe.map((p) => [p, null] as const)];
+        const n = { todos: base.length, presentes: base.filter(([p]) => !!p.presenca).length, ausentes: base.filter(([p, e]) => ausente(p, e)).length };
+        return (
+          <div role="tablist" aria-label="Mostrar" className="grid grid-cols-3 gap-1 rounded-full bg-m-surface-active p-1">
+            {([['todos', 'Todos'], ['ausentes', 'Ausentes'], ['presentes', 'Presentes']] as const).map(([k, r]) => (
+              <button key={k} type="button" role="tab" aria-selected={filtro === k} onClick={() => setFiltro(k)}
+                className={`h-10 rounded-full text-[13.5px] font-semibold ${filtro === k ? `bg-m-surface shadow-sm ${k === 'ausentes' ? 'text-m-warning' : k === 'presentes' ? 'text-m-success' : 'text-m-text-primary'}` : 'text-m-text-secondary'}`}>
+                {r} <span className="tabular-nums">{n[k]}</span>
+              </button>
+            ))}
+          </div>
+        );
+      })()}
       {sel ? (
         <>
           {grupo(sel.id, sel.nome, `Enc. ${sel.encarregado ?? '—'}`, sel.pessoas, sel, true)}
@@ -438,8 +508,20 @@ function useBusca(q: string) {
   return achados;
 }
 
+/** Spec 164: ver as equipes agrupadas (lembrado no aparelho). */
+type Agrupar = 'equipe' | 'setor' | 'disciplina' | 'engenheiro';
+const AGRUPAR: [Agrupar, string][] = [['equipe', 'Equipes'], ['setor', 'Setor'], ['disciplina', 'Disciplina'], ['engenheiro', 'Engenheiro']];
+const SEM: Record<Exclude<Agrupar, 'equipe'>, string> = { setor: 'Sem setor', disciplina: 'Sem disciplina', engenheiro: 'Sem engenheiro' };
+const chaveGrupo = (e: EquipeApontador, a: Exclude<Agrupar, 'equipe'>) => (a === 'setor' ? e.setor : a === 'disciplina' ? e.disciplina : e.responsavel) || SEM[a];
+function useAgrupar(): [Agrupar, (a: Agrupar) => void] {
+  const [a, setA] = useState<Agrupar>(() => { try { return (localStorage.getItem('malhet.apontador.agrupar') as Agrupar) || 'equipe'; } catch { return 'equipe'; } });
+  return [a, (x) => { setA(x); try { localStorage.setItem('malhet.apontador.agrupar', x); } catch { /* sem armazenamento */ } }];
+}
+
 function Equipes({ dados, recarregar, criarAoAbrir }: { dados: DadosApontador; recarregar: () => Promise<void>; criarAoAbrir?: boolean }) {
   const [aberta, setAberta] = useState<number | null>(null);
+  const [agrupar, setAgrupar] = useAgrupar();
+  const [lideres, setLideres] = useState<EquipeApontador | null>(null);
   const [trazendo, setTrazendo] = useState<EquipeApontador | null>(null);
   const [criando, setCriando] = useState(!!criarAoAbrir);
   const [busca, setBusca] = useState('');
@@ -465,15 +547,36 @@ function Equipes({ dados, recarregar, criarAoAbrir }: { dados: DadosApontador; r
           className="h-12 min-w-0 flex-1 border-0 bg-transparent p-0 text-[16px] outline-none focus:ring-0" />
         {busca && <button type="button" aria-label="Limpar a pesquisa" onClick={() => setBusca('')}><X size={18} /></button>}
       </label>
+      <div role="tablist" aria-label="Agrupar as equipes por" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+        {AGRUPAR.map(([k, r]) => (
+          <button key={k} type="button" role="tab" aria-selected={agrupar === k} onClick={() => setAgrupar(k)}
+            className={`h-10 shrink-0 rounded-full px-4 text-[13.5px] font-semibold ${agrupar === k ? 'bg-m-accent-strong text-m-on-accent' : 'border border-m-stroke text-m-text-secondary'}`}>{r}</button>
+        ))}
+      </div>
       {t && <p className="text-[13px] text-m-text-muted">{visiveis.length} equipe(s){semEquipe.length ? ` · ${semEquipe.length} sem equipe` : ''}</p>}
-      {visiveis.map(({ e, pessoas, abre }) => (
+      {(agrupar === 'equipe' ? [{ grupo: null as string | null, itens: visiveis }] : (() => {
+        const m = new Map<string, typeof visiveis>();
+        for (const v of visiveis) { const k = chaveGrupo(v.e, agrupar); m.set(k, [...(m.get(k) ?? []), v]); }
+        const sem = SEM[agrupar];
+        return [...m.entries()].sort(([a], [b]) => (a === sem ? 1 : b === sem ? -1 : a.localeCompare(b, 'pt-BR'))).map(([grupo, itens]) => ({ grupo, itens }));
+      })()).map(({ grupo, itens }) => (
+        <div key={grupo ?? 'todas'} className="flex flex-col gap-2.5">
+          {grupo && (
+            <h2 className="mt-1 flex items-baseline justify-between gap-2 text-[14px] font-semibold text-m-text-secondary">
+              <span className="truncate">{agrupar === 'engenheiro' && grupo !== SEM.engenheiro ? `Eng. ${grupo}` : grupo}</span>
+              <span className="shrink-0 text-[12.5px] font-medium text-m-text-muted">{itens.length} equipe(s) · {itens.reduce((n, x) => n + x.e.total, 0)} pessoa(s)</span>
+            </h2>
+          )}
+      {itens.map(({ e, pessoas, abre }) => (
         <section key={e.id} className={cartao}>
           <button type="button" onClick={() => setAberta(aberta === e.id ? null : e.id)} aria-expanded={abre} className="flex items-center gap-3 px-4 py-3 text-left">
-            <div className="min-w-0 flex-1"><b className="block truncate text-[15.5px]">{e.nome}</b><span className="block truncate text-[12.5px] text-m-text-muted">Enc. {e.encarregado ?? '—'} · {e.total} pessoa(s)</span></div>
+            <div className="min-w-0 flex-1"><b className="block truncate text-[15.5px]">{e.nome}</b><span className="block truncate text-[12.5px] text-m-text-muted">Enc. {e.encarregado ?? '—'} · {e.total} pessoa(s)</span>
+              {(e.responsavel || e.supervisor) && <span className="block truncate text-[12px] text-m-text-muted">{[e.responsavel && `Eng. ${e.responsavel}`, e.supervisor && `Sup. ${e.supervisor}`].filter(Boolean).join(' · ')}</span>}</div>
             <ChevronDown size={18} className={`text-m-text-muted transition-transform ${abre ? 'rotate-180' : ''}`} aria-hidden="true" />
           </button>
           {abre && (
             <ul className="flex flex-col border-t border-m-stroke-subtle">
+              <li className="border-b border-m-stroke-subtle p-3"><button type="button" onClick={() => setLideres(e)} className={`${secundario} flex w-full items-center justify-center gap-2`}><UserCog size={16} /> Líderes da equipe</button></li>
               {pessoas.map((p) => (
                 <li key={p.cracha} className="flex items-center gap-3 border-b border-m-stroke-subtle px-4 py-2.5">
                   <div className="min-w-0 flex-1"><span className="block truncate text-[15px] font-medium">{p.nome}</span>
@@ -487,6 +590,8 @@ function Equipes({ dados, recarregar, criarAoAbrir }: { dados: DadosApontador; r
             </ul>
           )}
         </section>
+      ))}
+        </div>
       ))}
       {semEquipe.length > 0 && (
         <section className={cartao}>
@@ -502,8 +607,77 @@ function Equipes({ dados, recarregar, criarAoAbrir }: { dados: DadosApontador; r
       {t && !visiveis.length && !semEquipe.length && <p className={`${cartao} p-4 text-[14px] text-m-text-muted`}>Nada encontrado com “{busca}”.</p>}
       {!dados.equipes.length && <p className={`${cartao} p-4 text-[14px] text-m-text-muted`}>Nenhuma equipe ativa ainda. Crie a primeira.</p>}
       {trazendo && <Trazer equipe={trazendo} onFechar={() => setTrazendo(null)} onFeito={recarregar} />}
+      {lideres && <Liderancas equipe={dados.equipes.find((x) => x.id === lideres.id) ?? lideres} onFechar={() => setLideres(null)} onFeito={recarregar} />}
       {criando && <CriarEquipe onFechar={() => setCriando(false)} onCriada={async () => { setCriando(false); await recarregar(); }} />}
     </>
+  );
+}
+
+/**
+ * Spec 164: o apontador troca quem lidera a equipe — engenheiro/responsável, supervisor e encarregado — escolhendo no efetivo.
+ * Encarregado é obrigatório (quem assume deixa de ser membro; o anterior sai da equipe); engenheiro e supervisor podem ficar vazios.
+ */
+type PapelLider = 'responsavel' | 'supervisor' | 'encarregado';
+function Liderancas({ equipe, onFechar, onFeito }: { equipe: EquipeApontador; onFechar: () => void; onFeito: () => Promise<void> }) {
+  const [editando, setEditando] = useState<PapelLider | null>(null);
+  const [q, setQ] = useState('');
+  const [escolhido, setEscolhido] = useState<Achado | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const achados = useBusca(editando ? q : '');
+  const papeis: { papel: PapelLider; rotulo: string; atual: string | null; tira: boolean }[] = [
+    { papel: 'responsavel', rotulo: 'Engenheiro / Responsável', atual: equipe.responsavel ?? null, tira: true },
+    { papel: 'supervisor', rotulo: 'Supervisor', atual: equipe.supervisor ?? null, tira: true },
+    { papel: 'encarregado', rotulo: 'Encarregado', atual: equipe.encarregado, tira: false },
+  ];
+  const salvar = async (papel: PapelLider, a: Achado | null) => {
+    setEnviando(true);
+    try {
+      const r = await portal<{ antes: string | null; agora: string | null }>(`/apontador/equipes/${equipe.id}/lideranca`, { method: 'POST', body: { papel, cracha: a?.cracha ?? null } });
+      toast.success(`${papeis.find((x) => x.papel === papel)!.rotulo}: ${r.agora ?? 'ninguém'}`);
+      setEditando(null); setEscolhido(null); setQ('');
+      await onFeito();
+    } catch (e) { toast.error((e as Error).message); } finally { setEnviando(false); }
+  };
+  return (
+    <Folha titulo={`Líderes da ${equipe.nome}`} onFechar={onFechar}>
+      {papeis.map((x) => (
+        <section key={x.papel} className="flex flex-col gap-2 rounded-[16px] border border-m-stroke-subtle p-3">
+          <div className="flex items-center gap-3">
+            <div className="min-w-0 flex-1"><span className="block text-[12px] font-semibold uppercase tracking-[0.4px] text-m-text-muted">{x.rotulo}</span>
+              <b className={`block truncate text-[15px] ${x.atual ? '' : 'font-medium text-m-text-muted'}`}>{x.atual ?? 'Ninguém'}</b></div>
+            {editando !== x.papel && <button type="button" className={secundario} onClick={() => { setEditando(x.papel); setEscolhido(null); setQ(''); }}>{x.atual ? 'Trocar' : 'Definir'}</button>}
+          </div>
+          {editando === x.papel && (escolhido ? (
+            <div className="flex flex-col gap-2 rounded-[12px] bg-m-surface-active p-3">
+              <span className="text-[14px]">{x.atual ? <><b>{x.atual}</b> → </> : null}<b>{escolhido.nome}</b></span>
+              {x.papel === 'encarregado' && x.atual && <span className="text-[12.5px] text-m-text-secondary">{x.atual.split(' ')[0]} deixa a equipe (inclua em outra se for o caso). {escolhido.equipe && escolhido.equipe !== equipe.nome ? `${escolhido.nome.split(' ')[0]} sai da ${escolhido.equipe}.` : ''}</span>}
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" className={secundario} onClick={() => setEscolhido(null)}>Voltar</button>
+                <button type="button" disabled={enviando} className="h-11 rounded-full bg-m-accent-strong text-[14px] font-semibold text-m-on-accent disabled:opacity-40" onClick={() => void salvar(x.papel, escolhido)}>{enviando ? '…' : 'Confirmar'}</button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nome ou matrícula no efetivo" aria-label={`Buscar ${x.rotulo.toLowerCase()}`} className={campo} />
+              <ul className="flex flex-col">
+                {achados?.slice(0, 10).map((a) => (
+                  <li key={a.cracha} className="flex items-center gap-3 border-b border-m-stroke-subtle py-2 last:border-b-0">
+                    <div className="min-w-0 flex-1"><span className="block truncate text-[14.5px] font-medium">{a.nome}</span>
+                      <span className="block truncate text-[12px] text-m-text-muted">{[a.matricula, a.funcao, a.equipe ?? 'sem equipe'].filter(Boolean).join(' · ')}</span></div>
+                    <button type="button" className={secundario} onClick={() => setEscolhido(a)}>Escolher</button>
+                  </li>
+                ))}
+                {achados && !achados.length && <li className="py-2 text-[13px] text-m-text-muted">Ninguém no efetivo com esse nome ou matrícula.</li>}
+              </ul>
+              <div className="flex gap-2">
+                <button type="button" className={`${secundario} flex-1`} onClick={() => setEditando(null)}>Cancelar</button>
+                {x.tira && x.atual && <button type="button" disabled={enviando} className={`${secundario} flex-1`} onClick={() => void salvar(x.papel, null)}>Tirar {x.rotulo.split(' ')[0].toLowerCase()}</button>}
+              </div>
+            </>
+          ))}
+        </section>
+      ))}
+    </Folha>
   );
 }
 
@@ -749,6 +923,101 @@ function ProducaoAba() {
         );
       })}
       {!p.areas.some((a) => a.linhas.some((ln) => ln.previsto[d] || ln.realizado[d])) && <p className={`${cartao} p-4 text-center text-[14px] text-m-text-muted`}>Nada programado neste dia.</p>}
+    </>
+  );
+}
+
+// ---- quem mais falta (spec 164) -------------------------------------------------------------------------------------
+const PERIODOS = [7, 15, 30, 60] as const;
+const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+const pct = (v: number | null) => (v == null ? '—' : `${v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`);
+
+/**
+ * Indicador de presença do apontador: no período, quem mais faltou. Dia trabalhado = dia em que a obra teve presença ou falta
+ * registrada; ausência = dia trabalhado sem presença (falta com motivo ou sem registro). Cada número abre a conta.
+ */
+function IndicadorAusencias() {
+  const [dias, setDias] = useState<number>(30);
+  const [equipe, setEquipe] = useState<number | null>(null);
+  const [d, setD] = useState<Ausencias | null>(null);
+  const [aberto, setAberto] = useState<number | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    setD(null);
+    const ate = new Date();
+    const de = new Date(ate); de.setDate(de.getDate() - (dias - 1));
+    const q = new URLSearchParams({ de: isoLocal(de), ate: isoLocal(ate) });
+    if (equipe != null) q.set('equipe_id', String(equipe));
+    portal<Ausencias>(`/apontador/ausencias?${q}`).then((r) => { if (vivo) setD(r); }).catch((e) => toast.error((e as Error).message));
+    return () => { vivo = false; };
+  }, [dias, equipe]);
+  const mem = (m: unknown) => () => m as MemoriaCalculo;
+  const maior = d?.linhas[0]?.ausencias ?? 1;
+  return (
+    <>
+      <div role="tablist" aria-label="Período" className="grid grid-cols-4 gap-1 rounded-full bg-m-surface-active p-1">
+        {PERIODOS.map((n) => (
+          <button key={n} type="button" role="tab" aria-selected={dias === n} onClick={() => setDias(n)}
+            className={`h-10 rounded-full text-[13.5px] font-semibold ${dias === n ? 'bg-m-surface text-m-text-primary shadow-sm' : 'text-m-text-secondary'}`}>{n} dias</button>
+        ))}
+      </div>
+      <select value={equipe ?? ''} onChange={(e) => setEquipe(e.target.value ? Number(e.target.value) : null)} aria-label="Equipe" className={campo}>
+        <option value="">Todas as equipes</option>
+        {(d?.equipes ?? []).map((e) => <option key={e.id} value={e.id}>{e.nome}</option>)}
+      </select>
+      {!d ? <Esqueleto className="h-60 w-full" /> : (
+        <>
+          <p className="text-[12.5px] text-m-text-muted">{dm(d.de)} a {dm(d.ate)} · {d.dias_trabalhados.length} dia(s) trabalhado(s) na obra</p>
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className={`${cartao} gap-1 p-3.5`}><span className="text-[12.5px] text-m-text-muted">Presença no período</span>
+              <Calculado chave="aus:obra" memoria={mem(d.memoria)} className="text-[24px] font-semibold tabular-nums">{pct(d.pct_presenca)}</Calculado></div>
+            <div className={`${cartao} gap-1 p-3.5`}><span className="text-[12.5px] text-m-text-muted">Ausências</span>
+              <Calculado chave="aus:obra" memoria={mem(d.memoria)} className="text-[24px] font-semibold tabular-nums text-m-warning">{String(d.ausencias)}</Calculado></div>
+            <div className={`${cartao} gap-1 p-3.5`}><span className="text-[12.5px] text-m-text-muted">Pessoas com falta</span><b className="text-[20px] tabular-nums">{d.linhas.length}</b></div>
+            <div className={`${cartao} gap-1 p-3.5`}><span className="text-[12.5px] text-m-text-muted">Sem nenhuma falta</span><b className="text-[20px] tabular-nums text-m-success">{d.sem_ausencia}</b></div>
+          </div>
+          {(d.motivos.length > 0 || d.sem_registro > 0) && (
+            <section className={`${cartao} gap-2 p-4`}>
+              <b className="text-[15px]">Por motivo</b>
+              <div className="flex flex-wrap gap-1.5">
+                {d.motivos.map((m) => <span key={m.motivo} className={`rounded-full px-2.5 py-1 text-[12.5px] font-semibold ${m.justificada ? 'bg-m-surface-active text-m-text-secondary' : 'bg-m-warning-subtle text-m-warning'}`}>{m.rotulo} · {m.dias}</span>)}
+                {d.sem_registro > 0 && <span className="rounded-full bg-m-danger/10 px-2.5 py-1 text-[12.5px] font-semibold text-m-danger">Sem registro · {d.sem_registro}</span>}
+              </div>
+              <span className="text-[12px] text-m-text-muted">Sem registro = ninguém leu o crachá nem apontou falta naquele dia.</span>
+            </section>
+          )}
+          <h2 className="mt-1 text-[14px] font-semibold text-m-text-secondary">Quem mais faltou</h2>
+          {!d.linhas.length ? <p className={`${cartao} p-4 text-[14px] text-m-text-muted`}>{d.dias_trabalhados.length ? 'Ninguém faltou no período.' : 'Nenhum dia com presença registrada no período.'}</p> : (
+            <ol className={`${cartao} overflow-hidden`}>
+              {d.linhas.slice(0, 100).map((x: LinhaAusencia, i) => (
+                <li key={x.colaborador_id} className="border-b border-m-stroke-subtle last:border-b-0">
+                  <button type="button" onClick={() => setAberto(aberto === x.colaborador_id ? null : x.colaborador_id)} aria-expanded={aberto === x.colaborador_id} className="flex w-full items-center gap-3 px-4 py-3 text-left">
+                    <span className="w-6 shrink-0 text-center text-[13px] font-semibold tabular-nums text-m-text-muted">{i + 1}</span>
+                    <div className="min-w-0 flex-1">
+                      <span className="block truncate text-[15px] font-medium">{x.nome}</span>
+                      <span className="block truncate text-[12px] text-m-text-muted">{[x.matricula, x.funcao, x.equipe ?? 'sem equipe'].filter(Boolean).join(' · ')}</span>
+                      <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-m-surface-active"><span className="block h-1.5 rounded-full bg-m-warning" style={{ width: `${Math.max(6, (x.ausencias / maior) * 100)}%` }} /></span>
+                      <span className="mt-1 block text-[12px] text-m-text-secondary">
+                        {[x.nao_justificadas && `${x.nao_justificadas} não justif.`, x.justificadas && `${x.justificadas} justif.`, x.sem_registro && `${x.sem_registro} sem registro`].filter(Boolean).join(' · ')} · presença {pct(x.pct_presenca)}
+                      </span>
+                    </div>
+                    <span className="shrink-0 text-right">
+                      <Calculado chave={`aus:${x.colaborador_id}`} memoria={mem(x.memoria)} className="block text-[20px] font-semibold tabular-nums text-m-warning">{String(x.ausencias)}</Calculado>
+                      <span className="block text-[11px] text-m-text-muted">de {x.esperados} dia(s)</span>
+                    </span>
+                  </button>
+                  {aberto === x.colaborador_id && (
+                    <ul className="flex flex-wrap gap-1.5 px-4 pb-3 pl-[52px]">
+                      {x.dias.map((k) => <li key={k.data} className={`rounded-full px-2.5 py-1 text-[12px] font-medium ${k.motivo ? 'bg-m-surface-active text-m-text-secondary' : 'bg-m-danger/10 text-m-danger'}`}>{dm(k.data)} · {k.rotulo}</li>)}
+                    </ul>
+                  )}
+                </li>
+              ))}
+            </ol>
+          )}
+          <p className="text-[12px] text-m-text-muted">Dia trabalhado = dia em que a obra teve presença ou falta registrada. Antes da admissão não conta.</p>
+        </>
+      )}
     </>
   );
 }

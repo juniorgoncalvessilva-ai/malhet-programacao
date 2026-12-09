@@ -79,7 +79,21 @@ export interface EmprestimoDia { de_equipe_id: number | null; de_equipe: string 
 export interface PessoaApontador { cracha: string; nome: string; matricula: string | null; funcao: string | null; colaborador_id: number | null; papel: string | null;
   presenca: PresencaDia | null; equipe_id?: number | null; falta?: FaltaDia | null; emprestimo?: EmprestimoDia | null }
 export interface EquipeApontador { id: number; nome: string; encarregado: string | null; pessoas: PessoaApontador[]; presentes: number; total: number;
-  recebidos?: PessoaApontador[]; faltas?: number; cedidos?: number }
+  recebidos?: PessoaApontador[]; faltas?: number; cedidos?: number;
+  /** spec 164: para agrupar e trocar os líderes pelo apontador */
+  encarregado_cracha?: string | null; setor?: string | null; disciplina?: string | null; responsavel?: string | null; responsavel_id?: number | null;
+  supervisor?: string | null; supervisor_id?: number | null }
+/** Spec 164: quem mais falta no período. */
+export interface LinhaAusencia {
+  colaborador_id: number; nome: string; matricula: string | null; funcao: string | null; equipe: string | null; esperados: number; presentes: number;
+  ausencias: number; justificadas: number; nao_justificadas: number; sem_registro: number; pct_presenca: number | null; ultima: string;
+  dias: { data: string; motivo: string | null; rotulo: string }[]; memoria: MemoriaPortal;
+}
+export interface Ausencias {
+  de: string; ate: string; dias_trabalhados: string[]; pessoas: number; esperados: number; presentes: number; ausencias: number; pct_presenca: number | null;
+  sem_ausencia: number; sem_registro: number; linhas: LinhaAusencia[]; motivos: { motivo: string; rotulo: string; justificada: boolean; dias: number }[];
+  memoria: MemoriaPortal; equipes: { id: number; nome: string }[]; equipe_id: number | null;
+}
 export interface MotivoFalta { motivo: string; rotulo: string; justificada: boolean }
 export interface DadosApontador { data: string; nome: string; matricula: string | null; funcao: string | null; obra_id: number; equipes: EquipeApontador[];
   sem_equipe: PessoaApontador[]; presentes: number; faltas?: number; emprestimos?: number; motivos_falta?: MotivoFalta[] }
