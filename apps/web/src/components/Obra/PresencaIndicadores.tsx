@@ -23,7 +23,7 @@ const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 const menos = (dias: number) => { const d = new Date(); d.setDate(d.getDate() - dias); return iso(d); };
 const ddmm = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)}`;
 const SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
-const MEIO: Record<string, string> = { nfc: 'Crachá NFC', qr: 'QR / link', codigo: 'Código de barras', facial: 'Rosto', manual: 'Lista (manual)' };
+const MEIO: Record<string, string> = { nfc: 'Crachá NFC', qr: 'QR / link', codigo: 'Código de barras', facial: 'Rosto', manual: 'Lista (manual)', planilha: 'Planilha do efetivo' };
 
 /** Uma série em colunas: barra fina com ponta arredondada, rótulo só nas extremidades e dica ao passar o mouse/tocar. */
 function Colunas({ itens, max, rotulo }: { itens: { chave: string; eixo: string; valor: number; texto: string; dica: string }[]; max: number; rotulo: string }) {

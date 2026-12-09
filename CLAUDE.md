@@ -59,6 +59,10 @@ gargalo · base PRAZO/CAPACIDADE · emitir.
   Número da pessoa normalizado (spec 151): `efetivo/infra/gateway.py::codigo_normal` + `PorCodigo` — `pessoas_por_cracha`/
   `funcoes_por_cracha` acham pelo crachá exato e, sem ele, pelo crachá ou matrícula normalizados ("099800" = "99800"), se de uma
   pessoa só; `LocalizadorEfetivo`, lista do efetivo e presença também. Tela da equipe mostra "sem de-para" (link) e oferece gravar no de-para.
+  Efetivo diário do RDO (spec 165, `efetivo/domain/efetivo_diario.py`): segundo modelo de importação (título "EFETIVO DIÁRIO",
+  "DATA DO RDO", coluna SITUAÇÃO; o do DP continua): na lista = mobilizado, outra obra fica fora, só atualiza o que veio; o dia
+  vira presença `planilha` (PRESENTE/NOITE/abono/home office, 23:59) ou falta com motivo (`presenca/application/planilha.py`,
+  crachá prevalece, falta do apontador fica); NOITE → `colaborador.turno` Noturno.
   Tirar da equipe (spec 161): `efetivo/api/router.py::_tirar` pela mesma regra (crachá/matrícula normalizados), confere depois e devolve
   `tirados|ja_sem_equipe|ainda_em_equipe|encarregando` (a tela avisa o que aconteceu); aviso de desmobilizados com "Tirar os N da equipe".
   Acesso dos líderes (`lideres/`, spec 111; endereço fixo spec 115): `/encarregado` sem conta do Malhet — matrícula + senha

@@ -62,7 +62,8 @@ def calcular(equipes: list[EquipeInd], presencas: dict[date, dict[int, tuple[dat
     por_equipe.sort(key=lambda x: (x["taxa"] if x["taxa"] is not None else 2, x["nome"]))
 
     meios = Counter(m for d in dias for _, m in presencas[d].values())
-    chegada = Counter(h.astimezone(FUSO).hour for d in dias for h, _ in presencas[d].values())
+    # a planilha do efetivo diário (spec 165) diz que veio, não a que horas
+    chegada = Counter(h.astimezone(FUSO).hour for d in dias for h, m in presencas[d].values() if m != "planilha")
 
     faltas = Counter(cid for d in dias for cid in nas - presencas[d].keys())
     mais_faltas = [{"colaborador_id": cid, "nome": nomes.get(cid, "?"), "equipe": equipe_de[cid].nome if cid in equipe_de else None,

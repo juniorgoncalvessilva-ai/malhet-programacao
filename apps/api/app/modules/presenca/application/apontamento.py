@@ -41,7 +41,7 @@ def marcar_falta(s: Session, obra_id: int, cid: int, dia: date, motivo: str, obs
     f = Falta(motivo, observacao)
     lidas = [lt for lt in s.scalars(select(LeituraPresencaModel).where(
         LeituraPresencaModel.obra_id == obra_id, LeituraPresencaModel.colaborador_id == cid, LeituraPresencaModel.data == dia))
-        if lt.meio != "manual" or not (lt.registrado_por or "").startswith(manual.PREFIXO)]
+        if lt.meio != "planilha" and (lt.meio != "manual" or not (lt.registrado_por or "").startswith(manual.PREFIXO))]
     if lidas:
         h = min(lt.hora for lt in lidas).astimezone(ZoneInfo("America/Sao_Paulo")).strftime("%H:%M")
         raise DomainError(f"{x.nome} teve a presença lida pelo {lidas[0].meio} às {h}: não é falta", "colaborador_id")

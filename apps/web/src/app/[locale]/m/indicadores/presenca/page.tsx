@@ -11,7 +11,7 @@ import { type DiaObra, type EquipeDiaObra, type PessoaDiaObra, isoDia, pct } fro
 
 const semAcento = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const hora = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-const MEIO: Record<string, string> = { nfc: 'crachá', codigo: 'código', qr: 'QR', facial: 'rosto', manual: 'apontado' };
+const MEIO: Record<string, string> = { nfc: 'crachá', codigo: 'código', qr: 'QR', facial: 'rosto', manual: 'apontado', planilha: 'planilha do efetivo' };
 const SEM_SETOR = 'Sem setor';
 
 function memoria(d: DiaObra): MemoriaCalculo {
@@ -29,7 +29,7 @@ function memoria(d: DiaObra): MemoriaCalculo {
 
 function situacao(p: PessoaDiaObra): { texto: string; cor: string } {
   if (p.presente && p.emprestimo) return { texto: `Presente · emprestado à ${p.emprestimo.para_equipe}`, cor: 'text-m-accent' };
-  if (p.presente) return { texto: `Presente ${p.hora ? hora(p.hora) : ''} · ${MEIO[p.meio ?? ''] ?? p.meio ?? ''}`, cor: 'text-m-success' };
+  if (p.presente) return { texto: `Presente ${p.hora && p.meio !== 'planilha' ? hora(p.hora) : ''} · ${MEIO[p.meio ?? ''] ?? p.meio ?? ''}`, cor: 'text-m-success' };
   if (p.falta) return { texto: `Falta · ${p.falta.rotulo}${p.falta.observacao ? ` — ${p.falta.observacao}` : ''}`, cor: 'text-m-warning' };
   return { texto: 'Sem apontamento', cor: 'text-m-text-muted' };
 }

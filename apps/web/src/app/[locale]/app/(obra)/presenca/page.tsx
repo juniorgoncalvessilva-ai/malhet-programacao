@@ -26,7 +26,7 @@ interface Dia {
 
 const n = (x: number | null | undefined, c = 2) => (x == null ? '—' : x.toLocaleString('pt-BR', { maximumFractionDigits: c }));
 const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const MEIO: Record<string, string> = { nfc: 'NFC', qr: 'QR', codigo: 'código', facial: 'rosto', manual: 'manual' };
+const MEIO: Record<string, string> = { nfc: 'NFC', qr: 'QR', codigo: 'código', facial: 'rosto', manual: 'manual', planilha: 'planilha do efetivo' };
 const hora = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '');
 const semCracha = (s: string | null) => (s ?? '').replace(/^\s*\d+\s*::\s*/, '');
 const SEM_SETOR = 'Sem setor';
@@ -201,7 +201,7 @@ function CartaoEquipe({ e, cor, aberta, onAlternar }: { e: EquipeDia; cor: strin
                 <span className="text-[11.5px] text-m-text-muted">{[p.funcao, p.papel === 'encarregado' && 'enc.'].filter(Boolean).join(' · ')}</span></span>
               <span className={`shrink-0 text-[11.5px] font-semibold ${p.presente ? 'text-m-success' : 'text-m-danger'}`}
                 title={(p.leituras ?? 1) > 1 ? `${p.leituras} leituras — vale a 1ª` : undefined}>
-                {p.presente ? `${hora(p.hora)} · ${MEIO[p.meio ?? ''] ?? p.meio}${(p.leituras ?? 1) > 1 ? ` ×${p.leituras}` : ''}` : 'ausente'}</span>
+                {p.presente ? `${p.meio === 'planilha' ? '' : `${hora(p.hora)} · `}${MEIO[p.meio ?? ''] ?? p.meio}${(p.leituras ?? 1) > 1 ? ` ×${p.leituras}` : ''}` : 'ausente'}</span>
             </li>
           ))}
         </ul>

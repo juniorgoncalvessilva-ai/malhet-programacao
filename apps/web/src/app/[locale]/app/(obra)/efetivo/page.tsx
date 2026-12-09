@@ -65,6 +65,7 @@ export default function EfetivoPage() {
   const padraoNome = !!nova && !nova.manual && !!configNome.data;
   const [destino, setDestino] = useState('');
   const [importando, setImportando] = useState(false);
+  const [diario, setDiario] = useState<EfetivoDiario | null>(null);
   const [erro, setErro] = useState<unknown>(null);
   const atualizar = () => { qc.invalidateQueries({ queryKey: k.efetivo }); qc.invalidateQueries({ queryKey: chaves.equipes }); qc.invalidateQueries({ queryKey: ['programacao'] }); };
 
@@ -97,8 +98,11 @@ export default function EfetivoPage() {
     if (!(arq instanceof File) || !arq.size) { toast.error('Escolha a planilha de efetivo.'); return; }
     setImportando(true);
     try {
-      const x = await api.post<{ novos: number; atualizados: number; fora_do_arquivo: number; sem_matricula: number }>('/efetivo/importar', fd);
-      toast.success(`${x.novos} novo(s), ${x.atualizados} atualizado(s), ${x.fora_do_arquivo} fora do arquivo`);
+      const x = await api.post<{ novos: number; atualizados: number; fora_do_arquivo: number; sem_matricula: number; efetivo_diario?: EfetivoDiario }>('/efetivo/importar', fd);
+      setDiario(x.efetivo_diario ?? null);
+      toast.success(x.efetivo_diario
+        ? `Efetivo diário de ${dataBR(x.efetivo_diario.data)}: ${x.efetivo_diario.presencas} presença(s), ${x.efetivo_diario.faltas} falta(s)`
+        : `${x.novos} novo(s), ${x.atualizados} atualizado(s), ${x.fora_do_arquivo} fora do arquivo`);
       atualizar();
     } catch (e) { toast.error((e as Error).message); } finally { setImportando(false); }
   };
@@ -169,6 +173,12 @@ export default function EfetivoPage() {
       {planejar && (
         <Painel titulo={<span className="inline-flex items-center gap-2"><Upload size={18} className="text-m-accent" />Importar a planilha de efetivo</span>}>
           <UploadForm campos={[{ nome: 'arquivo', rotulo: 'Planilha de efetivo (.xls ou .xlsx)' }]} accept=".xls,.xlsx,.xlsm" rotulo="Importar" pendente={importando} onEnviar={importar} />
+          <p className="mt-3 text-[12.5px] leading-5 text-m-text-tertiary">
+            Dois modelos, reconhecidos pelo cabeçalho: <b className="text-m-text-secondary">Efetivo geral do DP</b> (STATUS, admissão, demissão) e{' '}
+            <b className="text-m-text-secondary">Efetivo diário do RDO</b> (SITUAÇÃO e &quot;DATA DO RDO&quot;). No diário, PRESENTE = mobilizado e presente na obra,
+            NOITE = presente no turno da noite; FALTA, férias, treinamento e afastado viram falta do dia com o motivo. Quem está em outra obra não entra.
+          </p>
+          {diario && <ResultadoDiario d={diario} />}
         </Painel>
       )}
       <Painel titulo={<span className="inline-flex items-center gap-2"><History size={18} className="text-m-accent" />O que mudou no efetivo?</span>}>
@@ -177,7 +187,7 @@ export default function EfetivoPage() {
             <div key={m.id} className="flex flex-wrap gap-x-2 border-b border-m-row py-1.5">
               <span className="w-[130px] shrink-0 text-m-text-muted">{new Date(m.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</span>
               <b className="text-m-text-primary">{m.nome}</b>
-              <span className="text-m-text-secondary">{({ ENTRADA: 'entrou no efetivo', SITUACAO: 'situação', FUNCAO: 'função', EQUIPE: 'equipe', FORA_DO_ARQUIVO: 'não veio no arquivo' } as Record<string, string>)[m.tipo] ?? m.tipo}</span>
+              <span className="text-m-text-secondary">{({ ENTRADA: 'entrou no efetivo', SITUACAO: 'situação', FUNCAO: 'função', EQUIPE: 'equipe', FORA_DO_ARQUIVO: 'não veio no arquivo', TURNO: 'turno' } as Record<string, string>)[m.tipo] ?? m.tipo}</span>
               {(m.de || m.para) && m.tipo !== 'FORA_DO_ARQUIVO' && <span>{m.de ?? '—'} → <b>{m.para ?? 'sem equipe'}</b></span>}
             </div>
           ))}
@@ -326,5 +336,34 @@ export default function EfetivoPage() {
       </>}
       {ficha && <FichaColaborador id={ficha === 'novo' ? null : ficha} onFechar={() => setFicha(null)} onCriado={(id) => setFicha(id)} />}
     </>
+  );
+}
+
+interface EfetivoDiario {
+  data: string; obra_codigo: string | null; por_situacao: Record<string, number>; turno_mudou: number; outra_obra: number;
+  nao_entendidas: Record<string, number>; sem_situacao: number; presencas: number; faltas: number; ja_tinham_presenca: number;
+  cracha_prevaleceu: number; falta_do_apontador: number;
+}
+
+/** Spec 165: o que o efetivo diário lançou no dia do RDO. */
+function ResultadoDiario({ d }: { d: EfetivoDiario }) {
+  const avisos = [
+    d.outra_obra ? `${d.outra_obra} pessoa(s) de outra obra ficaram de fora` : '',
+    d.cracha_prevaleceu ? `${d.cracha_prevaleceu} com falta na planilha tiveram o crachá lido no dia — vale o crachá` : '',
+    d.falta_do_apontador ? `${d.falta_do_apontador} falta(s) já apontadas no campo foram mantidas` : '',
+    d.sem_situacao ? `${d.sem_situacao} sem situação: entram no efetivo, sem presença nem falta` : '',
+    ...Object.entries(d.nao_entendidas).map(([t, n]) => `Situação "${t}" não reconhecida (${n}): sem presença nem falta`),
+  ].filter(Boolean);
+  return (
+    <div className="mt-4 rounded-[14px] border border-m-stroke-subtle bg-m-surface-raised p-4">
+      <p className="text-[13px] font-semibold text-m-text-primary">
+        Efetivo diário de {dataBR(d.data)}{d.obra_codigo ? ` · obra ${d.obra_codigo}` : ''}: {d.presencas} presença(s) e {d.faltas} falta(s) lançadas no dia
+      </p>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {Object.entries(d.por_situacao).map(([s, n]) => <Pilula key={s} tom={s === 'Falta' ? 'atencao' : s === 'Noite' ? 'info' : s === 'Presente' ? 'sucesso' : 'neutro'}>{s} · {n}</Pilula>)}
+      </div>
+      {d.turno_mudou > 0 && <p className="mt-2 text-[12.5px] text-m-text-secondary">{d.turno_mudou} pessoa(s) com o turno atualizado (Noite = noturno).</p>}
+      {avisos.length > 0 && <ul className="mt-2 list-disc pl-5 text-[12.5px] text-m-text-tertiary">{avisos.map((a) => <li key={a}>{a}</li>)}</ul>}
+    </div>
   );
 }
