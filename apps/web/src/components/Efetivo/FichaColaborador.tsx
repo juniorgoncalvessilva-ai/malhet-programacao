@@ -275,7 +275,7 @@ function Historico({ id }: { id: number }) {
   const m = useMovimentosColaborador(id);
   if (!m.data) return <Carregando />;
   if (!m.data.length) return <p className="text-[13px] text-m-text-muted">Sem movimentos.</p>;
-  const rot: Record<string, string> = { ENTRADA: 'entrou no efetivo', SITUACAO: 'situação', FUNCAO: 'função', EQUIPE: 'equipe', FORA_DO_ARQUIVO: 'não veio no arquivo' };
+  const rot: Record<string, string> = { ENTRADA: 'entrou no efetivo', SITUACAO: 'situação', FUNCAO: 'função', EQUIPE: 'equipe', FORA_DO_ARQUIVO: 'não veio no arquivo', TURNO: 'turno', CRACHA: 'crachá' };
   return (
     <div className="max-h-[50vh] overflow-auto text-[13px]">
       {m.data.map((x) => (

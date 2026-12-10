@@ -10,7 +10,15 @@ from app.core.auth import ContextoObra, ler, planejar
 from app.core.db import get_session
 from app.modules.efetivo.application import foto_lider
 from app.modules.efetivo.application.importar_efetivo import importar_efetivo
-from app.modules.efetivo.domain.efetivo import EMPRESA_PROPRIA, Situacao, chave_texto, sugerir_recurso
+from app.modules.efetivo.application.cracha import trocar_cracha
+from app.modules.efetivo.domain.efetivo import (
+    EMPRESA_PROPRIA,
+    Situacao,
+    chave_texto,
+    cracha_provisorio,
+    proximo_provisorio,
+    sugerir_recurso,
+)
 from app.modules.efetivo.domain.organograma import (
     CORES_PADRAO,
     DisciplinaOrg,
@@ -43,6 +51,7 @@ class ColaboradorOut(BaseModel):
     empresa: str
     matricula: str | None
     cracha: str | None
+    cracha_provisorio: bool = False  # spec 166: PROV… até chegar o crachá da contratante
     nome: str
     funcao: str | None
     funcao_composicao: str | None
@@ -89,7 +98,8 @@ def _out(m: ColaboradorModel, membro: dict, enc: dict, dp: dict) -> ColaboradorO
     e_enc = _da_pessoa(m, enc)
     d = dp.get(m.funcao_chave or "")
     return ColaboradorOut(
-        id=m.id, chave=m.chave, empresa=m.empresa, matricula=m.matricula, cracha=m.cracha, nome=m.nome, funcao=m.funcao,
+        id=m.id, chave=m.chave, empresa=m.empresa, matricula=m.matricula, cracha=m.cracha,
+        cracha_provisorio=cracha_provisorio(m.cracha), nome=m.nome, funcao=m.funcao,
         funcao_composicao=(d.recurso if d and not d.ignorar else None), dp=m.dp, tipo_mo=m.tipo_mo,
         status_original=m.status_original, situacao=m.situacao, situacao_rotulo=_rotulo(m.situacao),
         mobilizacao_prevista=m.mobilizacao_prevista, admissao=m.admissao, demissao=m.demissao,
@@ -168,6 +178,7 @@ def resumo(s: Session = Depends(get_session), c: ContextoObra = Depends(ler)):
         "em_mobilizacao_em_equipe": [{"id": m.id, "nome": m.nome, "situacao": Situacao(m.situacao).rotulo,
                                       "status_planilha": m.status_original} for m in mob_em_equipe[:50]],
         "em_mobilizacao_em_equipe_total": len(mob_em_equipe),
+        "crachas_provisorios": sum(1 for m in cs if cracha_provisorio(m.cracha)),
         "funcoes_sem_depara": len(funcoes_sem),
         "ultima_importacao": ({"arquivo": ult.arquivo, "em": ult.importado_em.isoformat(), "resumo": ult.resumo}
                               if ult else None),
@@ -199,13 +210,76 @@ def definir_cracha(cid: int, d: CrachaIn, s: Session = Depends(get_session), c: 
     if novo and s.scalar(select(ColaboradorModel).where(ColaboradorModel.obra_id == c.obra_id,
                                                         ColaboradorModel.cracha == novo, ColaboradorModel.id != m.id)):
         raise DomainError(f"o crachá {novo} já é de outra pessoa", "cracha")
-    if m.cracha and m.cracha != novo:
-        for mb in s.scalars(select(EquipeMembroModel).where(EquipeMembroModel.cracha == m.cracha)):
-            mb.cracha = novo
-    m.cracha = novo
+    if novo and cracha_provisorio(novo) and novo != m.cracha:
+        raise DomainError("PROV… é o crachá provisório do sistema — digite o crachá da contratante", "cracha")
+    antigo = m.cracha
+    # spec 166: as equipes da obra (membro e encarregado) passam ao número novo; sair do crachá provisório vai ao histórico
+    trocar_cracha(s, c.obra_id, m, novo)
+    if antigo != novo:
+        s.add(MovimentoEfetivoModel(obra_id=c.obra_id, colaborador_id=m.id, tipo="CRACHA", de=antigo, para=novo,
+                                    por=c.usuario.id))
     s.flush()
     membro, enc = _vinculos(s, c.obra_id)
     return _out(m, membro, enc, depara(s, c.obra_id))
+
+
+class CrachasIn(BaseModel):
+    colaboradores: list[int]
+    provisorio: bool = False  # quem ficar sem número recebe o crachá provisório PROV… (spec 166)
+
+
+@router.post("/colaboradores/crachas/automatico")
+def crachas_automaticos(d: CrachasIn, s: Session = Depends(get_session), c: ContextoObra = Depends(planejar)):
+    """Spec 166: quem não tem crachá do Simova (terceiros) recebe o crachá Vale da planilha ou, sem ele, a matrícula da
+    empresa — só se o número não for de outra pessoa da obra (crachá ou matrícula, normalizados). Quem tem crachá fica."""
+    todos = list(s.scalars(select(ColaboradorModel).where(ColaboradorModel.obra_id == c.obra_id)))
+    dono: dict[str, set[int]] = {}
+    for m in todos:  # o crachá Vale de outra pessoa também não serve
+        for n in _numeros(m) | ({codigo_normal(m.cracha_vale)} - {""}):
+            dono.setdefault(n, set()).add(m.id)
+    alvo = {cid for cid in d.colaboradores}
+    definidos, conflitos, sem_numero = [], [], []
+    for m in todos:
+        if m.id not in alvo or m.cracha:
+            continue
+        opcoes = [(m.cracha_vale, "crachá Vale"), (m.matricula, "matrícula")]
+        escolhido = None
+        for numero, origem in opcoes:
+            n = codigo_normal(numero)
+            if not n:
+                continue
+            outros = dono.get(n, set()) - {m.id}
+            if outros:
+                quem = next(x.nome for x in todos if x.id in outros)
+                conflitos.append({"id": m.id, "nome": m.nome, "numero": str(numero).strip(), "origem": origem, "de": quem})
+                continue
+            escolhido = (str(numero).strip()[:20], origem, n)
+            break
+        if escolhido is None:
+            if not any(codigo_normal(x) for x, _ in opcoes):
+                sem_numero.append({"id": m.id, "nome": m.nome})
+            continue
+        m.cracha = escolhido[0]
+        dono.setdefault(escolhido[2], set()).add(m.id)
+        definidos.append({"id": m.id, "nome": m.nome, "cracha": m.cracha, "origem": escolhido[1]})
+    resolvidos = {x["id"] for x in definidos}
+    provisorios = []
+    if d.provisorio:  # até o crachá da contratante chegar: entra em equipe, presença e organograma; não vai ao Simova
+        usados = [m.cracha for m in todos if m.cracha]
+        for m in todos:
+            if m.id in alvo and not m.cracha:
+                m.cracha = proximo_provisorio(usados)
+                usados.append(m.cracha)
+                provisorios.append({"id": m.id, "nome": m.nome, "cracha": m.cracha})
+                s.add(MovimentoEfetivoModel(obra_id=c.obra_id, colaborador_id=m.id, tipo="CRACHA", de=None,
+                                            para=f"{m.cracha} (provisório)", por=c.usuario.id))
+                resolvidos.add(m.id)
+    s.flush()
+    # quem ainda ficou sem crachá: não entra em equipe (a tela leva só os outros e avisa)
+    conflitos = [x for x in conflitos if x["id"] not in resolvidos]
+    sem_numero = [x for x in sem_numero if x["id"] not in resolvidos]
+    return {"definidos": definidos, "provisorios": provisorios, "conflitos": conflitos, "sem_numero": sem_numero,
+            "sem_cracha_ids": sorted({x["id"] for x in conflitos + sem_numero})}
 
 
 # ---- ficha do colaborador: criar, editar, excluir (spec 087) ------------------------------------------

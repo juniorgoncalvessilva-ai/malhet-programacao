@@ -57,6 +57,13 @@ def _aplicar(m: ColaboradorModel, c: ColaboradorLido, parcial: bool = False) -> 
     m.no_ultimo_arquivo = True
 
 
+def _efetivar(s: Session, obra_id: int, m: ColaboradorModel, c: ColaboradorLido) -> bool:
+    """Spec 166: crachá provisório sai quando a planilha traz o da contratante (crachá da linha ou o crachá Vale)."""
+    from app.modules.efetivo.application.cracha import efetivar_provisorio
+
+    return efetivar_provisorio(s, obra_id, m, c.cracha) or efetivar_provisorio(s, obra_id, m, m.cracha_vale)
+
+
 def importar_efetivo(s: Session, obra_id: int, arquivo: BinaryIO, *, nome_arquivo: str, usuario: str) -> dict:
     abas = ler_abas(arquivo, nome_arquivo)
     diario: EfetivoDiario | None = interpretar_efetivo_diario(abas) if e_efetivo_diario(abas) else None
@@ -67,7 +74,7 @@ def importar_efetivo(s: Session, obra_id: int, arquivo: BinaryIO, *, nome_arquiv
     s.flush()
     existentes = {m.chave: m for m in s.scalars(select(ColaboradorModel).where(ColaboradorModel.obra_id == obra_id))}
     provisorios = {k: m for k, m in existentes.items() if ":NOME:" in k}
-    novos = atualizados = 0
+    novos = atualizados = crachas_efetivados = 0
     mudancas: dict[str, int] = {}
     vistos: set[int] = set()
     por_chave: dict[str, ColaboradorModel] = {}
@@ -109,6 +116,10 @@ def importar_efetivo(s: Session, obra_id: int, arquivo: BinaryIO, *, nome_arquiv
             if not m.no_ultimo_arquivo:
                 mov(m, "SITUACAO", "Fora do arquivo", "Voltou ao arquivo")
             _aplicar(m, c, parcial)
+            de_prov = m.cracha
+            if _efetivar(s, obra_id, m, c):
+                mov(m, "CRACHA", de_prov, m.cracha)
+                crachas_efetivados += 1
             atualizados += 1
         vistos.add(m.id)
         por_chave[c.chave] = m
@@ -129,7 +140,7 @@ def importar_efetivo(s: Session, obra_id: int, arquivo: BinaryIO, *, nome_arquiv
             mov(m, "FORA_DO_ARQUIVO", None, nome_arquivo[:150])
             fora += 1
     extra = {"efetivo_diario": _dia_do_rdo(s, obra_id, diario, por_chave, mov, nome_arquivo)} if diario else {}
-    imp.resumo = {"lidos": len(lidos), "novos": novos, "atualizados": atualizados, "fora_do_arquivo": fora, "linhas_de_total_removidas": removidos,
+    imp.resumo = {"lidos": len(lidos), "novos": novos, "atualizados": atualizados, "crachas_efetivados": crachas_efetivados, "fora_do_arquivo": fora, "linhas_de_total_removidas": removidos,
                   "sem_matricula": sum(1 for c in lidos if not c.matricula), "mudancas_situacao": mudancas, **extra}
     s.flush()
     return {"importacao_id": imp.id, **imp.resumo}

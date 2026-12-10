@@ -348,6 +348,7 @@ def exportar_simova(ativas: bool = True, s: Session = Depends(get_session), c: C
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font
 
+    from app.modules.efetivo.domain.efetivo import cracha_provisorio
     from app.modules.efetivo.infra.gateway import pessoas_por_cracha
     from app.modules.equipes.domain.simova_equipe import CABECALHO_SIMOVA, linha_simova
 
@@ -369,9 +370,11 @@ def exportar_simova(ativas: bool = True, s: Session = Depends(get_session), c: C
         if not codigo:
             proximo += 1
             codigo = str(proximo)
-        enc = (e.encarregado_cracha, nome(e.encarregado_cracha, e.encarregado_nome or "")) if e.encarregado_cracha else None
-        # quem está sem crachá ("?nome") não vai para o Simova
-        func = [(m.cracha, nome(m.cracha, m.nome)) for m in sorted(e.membros, key=lambda m: m.nome) if not m.cracha.startswith("?")]
+        enc = ((e.encarregado_cracha, nome(e.encarregado_cracha, e.encarregado_nome or ""))
+               if e.encarregado_cracha and not cracha_provisorio(e.encarregado_cracha) else None)
+        # quem está sem crachá ("?nome") ou com o provisório (PROV…, spec 166) não vai para o Simova
+        func = [(m.cracha, nome(m.cracha, m.nome)) for m in sorted(e.membros, key=lambda m: m.nome)
+                if not m.cracha.startswith("?") and not cracha_provisorio(m.cracha)]
         ws.append(linha_simova(codigo, e.nome, enc, func, e.equipamentos, e.ativo))
     for col, w in {"A": 6, "B": 7.8, "C": 44, "D": 54, "E": 263, "F": 14, "G": 6.4, "H": 6}.items():
         ws.column_dimensions[col].width = w

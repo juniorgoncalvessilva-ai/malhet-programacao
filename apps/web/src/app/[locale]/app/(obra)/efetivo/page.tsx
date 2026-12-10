@@ -19,6 +19,7 @@ import { useObra } from '@/lib/obra/ObraProvider';
 import { SITUACOES, TOM_SITUACAO } from '@/lib/efetivo/situacoes';
 import { Carregando, LinhasCarregando } from '@/components/Obra/Esqueleto';
 import { NovaEquipeEfetivo } from '@/components/Efetivo/NovaEquipeEfetivo';
+import { type ResultadoCrachas, darCrachas, resumoCrachas } from '@/lib/efetivo/crachas';
 
 const TOM = TOM_SITUACAO;
 /** Desenha a lista aos poucos (todo mundo aparece: mais linhas entram ao rolar), para a tela não travar com milhares. */
@@ -70,7 +71,7 @@ export default function EfetivoPage() {
     const t = q.trim().toLowerCase();
     return todos.filter((c) => (!fSit.size || fSit.has(c.situacao)) && (!empresa || c.empresa === empresa)
       && (!soSemEquipe || !c.equipe_id)
-      && (!t || c.nome.toLowerCase().includes(t) || (c.matricula ?? '').includes(t) || (c.funcao ?? '').toLowerCase().includes(t) || (c.equipe ?? '').toLowerCase().includes(t)));
+      && (!t || c.nome.toLowerCase().includes(t) || (c.matricula ?? '').includes(t) || (c.cracha ?? '').toLowerCase().includes(t) || (c.funcao ?? '').toLowerCase().includes(t) || (c.equipe ?? '').toLowerCase().includes(t)));
   }, [todos, fSit, empresa, q, soSemEquipe]);
   const selecionados = todos.filter((c) => sel.has(c.id));
   const [mostrar, setMostrar] = useState(LOTE);
@@ -104,13 +105,41 @@ export default function EfetivoPage() {
   const mover = async (equipeId: number | null) => {
     const nomeEq = equipes.data?.find((e) => e.id === equipeId)?.nome;
     let resposta: RespostaMover | null = null;
+    // spec 166: terceiros sem crachá do Simova ganham o crachá Vale (ou a matrícula) antes de entrar — sem ir à lista um a um
+    const semCracha = equipeId ? selecionados.filter((c) => !c.cracha) : [];
+    let crachas: ResultadoCrachas | null = null;
     const ok = await confirmar({
       titulo: equipeId ? `Colocar ${sel.size} pessoa(s) em ${nomeEq}?` : `Tirar ${sel.size} pessoa(s) da equipe?`,
-      mensagem: equipeId ? 'Quem estiver em outra equipe sai dela (cada pessoa fica em uma equipe só).' : 'As pessoas continuam no efetivo, sem equipe.',
-      acao: equipeId ? 'Mover' : 'Tirar da equipe', perigo: !equipeId,
-      executar: async () => { resposta = await api.put<RespostaMover>('/efetivo/equipe', { colaboradores: [...sel], equipe_id: equipeId }); },
+      mensagem: equipeId
+        ? <>Quem estiver em outra equipe sai dela (cada pessoa fica em uma equipe só).
+            {semCracha.length > 0 && <><br /><br /><b>{semCracha.length} pessoa(s) sem crachá do Simova</b> (ex.: {semCracha.slice(0, 3).map((c) => c.nome).join(', ')}).
+              Cada uma recebe o <b>crachá Vale</b> da planilha ou, sem ele, a <b>matrícula</b> da empresa (se o número não for de outra pessoa);
+              quem não tiver número recebe um <b>crachá provisório</b> (PROV…) até chegar o da contratante — não vai ao Simova e é trocado
+              sozinho quando a planilha trouxer o crachá Vale.</>}</>
+        : 'As pessoas continuam no efetivo, sem equipe.',
+      acao: equipeId ? (semCracha.length ? 'Definir crachás e mover' : 'Mover') : 'Tirar da equipe', perigo: !equipeId,
+      executar: async () => {
+        let ids = [...sel];
+        if (semCracha.length) {
+          crachas = await darCrachas(api.post, semCracha.map((c) => c.id), true);
+          const fora = new Set(crachas.sem_cracha_ids);
+          ids = ids.filter((id) => !fora.has(id));
+          if (!ids.length) { const p = resumoCrachas(crachas).pendente; throw new Error(p ?? 'Ninguém ficou com crachá para entrar na equipe.'); }
+        }
+        resposta = await api.put<RespostaMover>('/efetivo/equipe', { colaboradores: ids, equipe_id: equipeId });
+      },
     });
-    if (ok) { avisarMover(resposta, equipeId ? nomeEq : null); setSel(new Set()); setDestino(''); atualizar(); }
+    if (crachas) {
+      const r = resumoCrachas(crachas);
+      if (r.ok) toast.success(r.ok);
+      if (r.pendente) toast.warning(r.pendente, { duration: 15000 });
+    }
+    if (ok) {
+      avisarMover(resposta, equipeId ? nomeEq : null);
+      const pendentes = new Set((crachas as ResultadoCrachas | null)?.sem_cracha_ids ?? []);
+      setSel(new Set([...sel].filter((id) => pendentes.has(id)))); // quem não entrou fica selecionado
+      setDestino(''); atualizar();
+    }
   };
   // spec 161: os desmobilizados do aviso, de uma vez
   const tirarDesmobilizados = async () => {
@@ -170,7 +199,7 @@ export default function EfetivoPage() {
             <div key={m.id} className="flex flex-wrap gap-x-2 border-b border-m-row py-1.5">
               <span className="w-[130px] shrink-0 text-m-text-muted">{new Date(m.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</span>
               <b className="text-m-text-primary">{m.nome}</b>
-              <span className="text-m-text-secondary">{({ ENTRADA: 'entrou no efetivo', SITUACAO: 'situação', FUNCAO: 'função', EQUIPE: 'equipe', FORA_DO_ARQUIVO: 'não veio no arquivo', TURNO: 'turno' } as Record<string, string>)[m.tipo] ?? m.tipo}</span>
+              <span className="text-m-text-secondary">{({ ENTRADA: 'entrou no efetivo', SITUACAO: 'situação', FUNCAO: 'função', EQUIPE: 'equipe', FORA_DO_ARQUIVO: 'não veio no arquivo', TURNO: 'turno', CRACHA: 'crachá' } as Record<string, string>)[m.tipo] ?? m.tipo}</span>
               {(m.de || m.para) && m.tipo !== 'FORA_DO_ARQUIVO' && <span>{m.de ?? '—'} → <b>{m.para ?? 'sem equipe'}</b></span>}
             </div>
           ))}
@@ -197,6 +226,13 @@ export default function EfetivoPage() {
           {pode('planejador') && !!r.desmobilizados_em_equipe_ids?.length && (
             <button type="button" onClick={() => void tirarDesmobilizados()} className="font-semibold text-m-danger underline">Tirar os {r.desmobilizados_em_equipe_ids.length} da equipe</button>
           )}
+        </p>
+      )}
+      {!!r?.crachas_provisorios && (
+        <p className="rounded-m-md border border-m-warning/40 bg-m-warning-subtle px-4 py-2 text-[13px] text-m-text-primary">
+          <b>{r.crachas_provisorios} pessoa(s) com crachá provisório (PROV…):</b> estão nas equipes, mas não vão ao Simova. O crachá da
+          contratante entra sozinho quando a planilha trouxer o crachá Vale, ou em &quot;crachá da contratante&quot; na linha da pessoa{' '}
+          <button type="button" className="font-semibold text-m-accent underline" onClick={() => setQ('PROV')}>(ver quem)</button>.
         </p>
       )}
       {!!r?.em_mobilizacao_em_equipe?.length && (
@@ -237,7 +273,7 @@ export default function EfetivoPage() {
           ))}
         </div>
         <div className="flex flex-wrap items-end gap-2">
-          <Campo rotulo="Buscar" placeholder="nome, matrícula, função ou equipe" value={q} onChange={(e) => setQ(e.target.value)} className="w-[300px]" />
+          <Campo rotulo="Buscar" placeholder="nome, matrícula, crachá, função ou equipe" value={q} onChange={(e) => setQ(e.target.value)} className="w-[300px]" />
           <Selecao rotulo="Empresa" value={empresa} onChange={(e) => setEmpresa(e.target.value)} className="w-[200px]">
             <option value="">Todas</option>
             {empresas.map((e) => <option key={e}>{e}</option>)}
@@ -266,14 +302,14 @@ export default function EfetivoPage() {
                   <td className="border-b border-m-row px-2 py-1.5">{planejar && <input type="checkbox" aria-label={`Selecionar ${c.nome}`} checked={sel.has(c.id)} onChange={() => setSel((x) => { const n = new Set(x); if (n.has(c.id)) n.delete(c.id); else n.add(c.id); return n; })} />}</td>
                   <td className="whitespace-nowrap border-b border-m-row px-2 py-1.5 tabular-nums">
                     {c.matricula ?? <span className="text-m-text-muted">sem matrícula</span>}
-                    {c.cracha && c.cracha !== c.matricula && <div className="text-[11px] text-m-text-muted">crachá {c.cracha}</div>}
-                    {!c.cracha && planejar && (crachaEd?.id === c.id
+                    {c.cracha && c.cracha !== c.matricula && <div className={`text-[11px] ${c.cracha_provisorio ? 'font-semibold text-m-warning' : 'text-m-text-muted'}`}>crachá {c.cracha}{c.cracha_provisorio ? ' · provisório' : ''}</div>}
+                    {(!c.cracha || c.cracha_provisorio) && planejar && (crachaEd?.id === c.id
                       ? <form className="mt-1 flex items-center gap-1" onSubmit={(e) => { e.preventDefault(); salvarCracha(c); }}>
                           <input autoFocus aria-label={`Crachá do Simova de ${c.nome}`} value={crachaEd.valor} onChange={(e) => setCrachaEd({ id: c.id, valor: e.target.value })} onKeyDown={(e) => e.key === 'Escape' && setCrachaEd(null)}
                             className="h-7 w-[90px] rounded-[6px] border border-m-accent bg-m-surface-field px-1.5 text-[12px]" placeholder="crachá" />
                           <button type="submit" className="text-[11px] font-semibold text-m-accent">salvar</button>
                         </form>
-                      : <div><button type="button" className="text-[11px] font-semibold text-m-accent underline" onClick={() => setCrachaEd({ id: c.id, valor: '' })}>definir crachá</button></div>)}
+                      : <div><button type="button" className="text-[11px] font-semibold text-m-accent underline" onClick={() => setCrachaEd({ id: c.id, valor: '' })}>{c.cracha_provisorio ? 'crachá da contratante' : 'definir crachá'}</button></div>)}
                   </td>
                   <td className="border-b border-m-row px-2 py-1.5"><button type="button" className="text-left font-semibold text-m-text-primary hover:text-m-accent hover:underline" title="Abrir a ficha" onClick={() => setFicha(c.id)}>{c.nome}</button>{!c.no_ultimo_arquivo && <div className="text-[11px] text-m-warning">fora do último arquivo</div>}</td>
                   <td className="border-b border-m-row px-2 py-1.5">{c.funcao ?? '—'}<div className="text-[11px] text-m-text-muted">{c.funcao_composicao ? `→ ${c.funcao_composicao}` : 'sem de-para'}</div>

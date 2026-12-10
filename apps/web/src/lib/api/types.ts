@@ -193,7 +193,7 @@ export interface Colaborador {
   id: number; chave: string; empresa: string; matricula: string | null; cracha: string | null; nome: string;
   funcao: string | null; funcao_composicao: string | null; dp: string | null; tipo_mo: string | null;
   status_original: string | null; situacao: SituacaoEfetivo; situacao_rotulo: string; mobilizacao_prevista: string | null;
-  admissao: string | null; demissao: string | null; cracha_vale: string | null; rac2: boolean | null; paebm: boolean | null;
+  admissao: string | null; demissao: string | null; cracha_vale: string | null; cracha_provisorio?: boolean; rac2: boolean | null; paebm: boolean | null;
   no_ultimo_arquivo: boolean; equipe_id: number | null; equipe: string | null; encarregado_de: string | null;
 }
 export interface ResumoEfetivo {
@@ -202,6 +202,7 @@ export interface ResumoEfetivo {
   desmobilizados_em_equipe: string[]; desmobilizados_em_equipe_total?: number; desmobilizados_em_equipe_ids?: number[];
   /** spec 166: em processo/aguardando crachá/previsto já numa equipe (não é desmobilizado) */
   em_mobilizacao_em_equipe?: { id: number; nome: string; situacao: string; status_planilha: string | null }[]; em_mobilizacao_em_equipe_total?: number;
+  crachas_provisorios?: number;
   desmobilizados_encarregando?: string[]; funcoes_sem_depara: number;
   ultima_importacao: { arquivo: string; em: string; resumo: Record<string, unknown> } | null;
 }

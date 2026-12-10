@@ -60,7 +60,10 @@ gargalo · base PRAZO/CAPACIDADE · emitir.
   (nome padrão, encarregado, engenheiro/responsável, supervisor, setor/disciplina; `POST /efetivo/equipes` com
   `responsavel_id|supervisor_id|setor_id|subsetor_id`, `_lugar_no_organograma`). Desmobilizado em equipe = `Situacao.saiu`
   (desmobilizado/desistência); em mobilização numa equipe é aviso à parte (`em_mobilizacao_em_equipe`) e aparece no organograma.
-  `useConfirmar` mostra a recusa da API (4xx) do `executar`.
+  `useConfirmar` mostra a recusa da API (4xx) do `executar`. Terceiro sem crachá: `POST /efetivo/colaboradores/crachas/automatico`
+  (crachá Vale ou matrícula, nunca número de outra pessoa) ao mover/criar equipe (`lib/efetivo/crachas.ts`); sem número,
+  crachá provisório `PROV00001` (`cracha_provisorio`): fica fora do Simova e `trocar_cracha`/`efetivar_provisorio` (digitar ou
+  importar o crachá Vale) leva as equipes ao número da contratante.
   Número da pessoa normalizado (spec 151): `efetivo/infra/gateway.py::codigo_normal` + `PorCodigo` — `pessoas_por_cracha`/
   `funcoes_por_cracha` acham pelo crachá exato e, sem ele, pelo crachá ou matrícula normalizados ("099800" = "99800"), se de uma
   pessoa só; `LocalizadorEfetivo`, lista do efetivo e presença também. Tela da equipe mostra "sem de-para" (link) e oferece gravar no de-para.

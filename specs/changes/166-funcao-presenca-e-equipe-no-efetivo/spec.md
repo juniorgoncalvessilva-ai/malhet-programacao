@@ -50,3 +50,25 @@ continuou a da coluna STATUS. O aviso contava como desmobilizado tudo o que não
 ## 5. Recusa da API em confirmação aparece na tela
 `useConfirmar` engolia o erro do `executar` (o 422 de `PUT /efetivo/equipe` — sem crachá, é o encarregado… — só ficava no
 console). Agora a mensagem da API vai num aviso (5xx continua com o aviso do relato).
+
+## 6. Terceiros sem crachá entram na equipe (crachá automático)
+Caso real: 27 motoristas da Automade (matrícula da empresa 1441, 1497…, sem crachá do Simova) não entravam na
+EQUIPE.047_TRANSPORTE_ÔNIBUS — 422 "sem crachá/matrícula", e o jeito era "definir crachá" um a um.
+- `POST /efetivo/colaboradores/crachas/automatico {colaboradores}`: quem não tem crachá recebe o **crachá Vale** da planilha ou,
+  sem ele, a **matrícula** da empresa — só se o número (normalizado) não for crachá, matrícula ou crachá Vale de outra pessoa da
+  obra. Devolve `definidos` (com a origem), `conflitos` (de quem é o número), `sem_numero` e `sem_cracha_ids`.
+- Efetivo › Mover com gente sem crachá: a confirmação explica e vira "Definir crachás e mover"; quem ficou sem número não entra,
+  continua selecionado e o aviso diz por quê (`lib/efetivo/crachas.ts`).
+- Card da nova equipe: "Usar crachá Vale ou matrícula" e "Tirar da seleção" para os sem crachá.
+
+## 7. Crachá provisório até o crachá da contratante (Vale)
+Caso real: subcontratada sem matrícula nem crachá Vale (Tilapinha Refeições) — nem o crachá automático resolve.
+- `PROV00001`, `PROV00002`… por obra (`domain/efetivo.py::PREFIXO_PROVISORIO`, `cracha_provisorio`, `proximo_provisorio`):
+  `POST /efetivo/colaboradores/crachas/automatico {provisorio: true}` tenta crachá Vale → matrícula e dá o provisório ao resto
+  (`provisorios` na resposta; movimento `CRACHA`). Ninguém digita PROV (422).
+- Entra em equipe, presença e organograma; **não vai ao Simova** (Excel `GET /equipes/simova.xlsx` pula membro e encarregado PROV).
+- Troca: `application/cracha.py::trocar_cracha` leva as equipes da obra (membro e `encarregado_cracha`) ao número novo — ao digitar
+  ("crachá da contratante" na linha) e na importação (`efetivar_provisorio`: crachá da linha ou crachá Vale, se livre;
+  `crachas_efetivados` no resumo, movimento `CRACHA`).
+- Tela: lista mostra "crachá PROV… · provisório", busca por crachá, aviso com a contagem (`resumo.crachas_provisorios`, "ver
+  quem"); Mover e o card da nova equipe dão crachá a todos (Vale, matrícula ou provisório) ou deixam digitar um a um.

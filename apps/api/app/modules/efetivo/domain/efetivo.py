@@ -17,6 +17,21 @@ from app.shared.errors import DomainError
 
 EMPRESA_PROPRIA = "Própria"
 
+# spec 166: crachá provisório até chegar o crachá da contratante (Vale) — PROV00001, PROV00002… por obra.
+# Entra em equipe, presença e organograma; não vai ao Simova; é trocado sozinho quando o crachá de verdade chega.
+PREFIXO_PROVISORIO = "PROV"
+
+
+def cracha_provisorio(cracha: str | None) -> bool:
+    return bool(cracha) and cracha.upper().startswith(PREFIXO_PROVISORIO)
+
+
+def proximo_provisorio(existentes) -> str:
+    """O próximo número livre depois do maior PROV da obra."""
+    nums = [int(c[len(PREFIXO_PROVISORIO):]) for c in existentes
+            if cracha_provisorio(c) and c[len(PREFIXO_PROVISORIO):].isdigit()]
+    return f"{PREFIXO_PROVISORIO}{max(nums, default=0) + 1:05d}"
+
 
 class Situacao(StrEnum):
     MOBILIZADO = "MOBILIZADO"

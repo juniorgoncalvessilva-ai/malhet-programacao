@@ -10,6 +10,7 @@ import { Botao, Campo, Erro, Selecao } from '@/components/Obra/ui';
 import { useSetores } from '@/hooks/programacao/planejamento';
 import { useApi } from '@/hooks/programacao/useApi';
 import type { Colaborador } from '@/lib/api/types';
+import { darCrachas, resumoCrachas } from '@/lib/efetivo/crachas';
 import { type ConfigNomeEquipe, limparDisciplina, nomeEquipe } from '@/lib/equipes/nome';
 
 const LIDER = /ENCARREG|L[IÍ]DER|SUPERVIS|MESTRE|FEITOR/i;
@@ -17,12 +18,16 @@ const TURNOS = ['Diurno', 'Noturno', 'Administrativo', 'Turno A', 'Turno B', 'Tu
 
 /** Spec 166: criar a equipe na própria tela do Efetivo com as pessoas selecionadas — encarregado (qualquer pessoa do
  *  efetivo; sugere quem da seleção tem função de liderança), engenheiro/responsável, supervisor, setor e disciplina. */
-export function NovaEquipeEfetivo({ selecionados, efetivo, onFechar, onCriada }: {
+export function NovaEquipeEfetivo({ selecionados: escolhidos, efetivo, onFechar, onCriada }: {
   selecionados: Colaborador[]; efetivo: Colaborador[]; onFechar: () => void; onCriada: (nome: string) => void;
 }) {
   const api = useApi();
   const config = useQuery({ queryKey: ['equipes-config'], queryFn: () => api.get<ConfigNomeEquipe>('/equipes/config') });
   const setores = useSetores();
+  // quem fica sem crachá pode sair da seleção aqui mesmo (spec 166)
+  const [fora, setFora] = useState<Set<number>>(new Set());
+  const selecionados = useMemo(() => escolhidos.filter((c) => !fora.has(c.id)), [escolhidos, fora]);
+  const [dandoCrachas, setDandoCrachas] = useState(false);
   const sugerido = useMemo(() => selecionados.find((c) => LIDER.test(c.funcao ?? '') && !c.encarregado_de) ?? null, [selecionados]);
   const [enc, setEnc] = useState<Colaborador | null>(sugerido);
   const [resp, setResp] = useState<Colaborador | null>(null);
@@ -53,10 +58,21 @@ export function NovaEquipeEfetivo({ selecionados, efetivo, onFechar, onCriada }:
     const d = disciplinas.find((x) => String(x.id) === id);
     if (d) { setSetorId(String(d.setor_id)); if (!disciplinaNome.trim()) setDisciplinaNome(limparDisciplina(d.nome)); }
   };
-  const semCracha = selecionados.filter((c) => !c.cracha);
+  // o encarregado também precisa de crachá (pode não estar na seleção)
+  const encAtual = enc ? efetivo.find((c) => c.id === enc.id) ?? enc : null; // crachá salvo aqui volta pela lista
+  const semCracha = [...selecionados, ...(encAtual && !selecionados.some((c) => c.id === encAtual.id) ? [encAtual] : [])].filter((c) => !c.cracha);
   const membros = selecionados.filter((c) => c.id !== enc?.id);
   const jaEncarrega = enc?.encarregado_de ?? null;
   const pronto = !!enc && !jaEncarrega && !semCracha.length && (padrao ? (!precisaDisciplina || !!disciplinaNome.trim()) : nome.trim().length >= 2);
+
+  const crachasAutomaticos = async (provisorio = false) => {
+    setDandoCrachas(true);
+    try {
+      const x = resumoCrachas(await darCrachas(api.post, semCracha.map((c) => c.id), provisorio));
+      if (x.ok) toast.success(x.ok);
+      if (x.pendente) toast.warning(x.pendente, { duration: 15000 });
+    } catch (e) { toast.error((e as Error).message); } finally { setDandoCrachas(false); }
+  };
 
   const criar = async () => {
     if (!enc) return;
@@ -155,7 +171,10 @@ export function NovaEquipeEfetivo({ selecionados, efetivo, onFechar, onCriada }:
                 </li>
               ))}
             </ul>
-            {semCracha.length > 0 && <p className="text-[12px] font-semibold text-m-warning">Sem crachá/matrícula (defina na lista ou tire da seleção): {semCracha.map((c) => c.nome).join(', ')}</p>}
+            {semCracha.length > 0 && (
+              <CrachasPendentes pessoas={semCracha} dando={dandoCrachas} onAutomatico={crachasAutomaticos}
+                onTirar={(ids) => setFora((f) => new Set([...f, ...ids.filter((id) => id !== enc?.id)]))} />
+            )}
             {membros.some((c) => c.equipe) && <p className="text-[12px] text-m-text-muted">Quem está em outra equipe muda para esta (cada pessoa fica numa equipe só).</p>}
           </section>
           <Erro erro={erro} />
@@ -167,5 +186,62 @@ export function NovaEquipeEfetivo({ selecionados, efetivo, onFechar, onCriada }:
       </div>
     </div>,
     document.body,
+  );
+}
+
+/** Spec 166: quem está sem crachá do Simova ganha o crachá ali mesmo — automático (Vale/matrícula) ou digitado pessoa a pessoa
+ * (Tilapinha, por exemplo, não tem matrícula) — sem sair do card. */
+function CrachasPendentes({ pessoas, dando, onAutomatico, onTirar }: {
+  pessoas: Colaborador[]; dando: boolean; onAutomatico: (provisorio?: boolean) => void; onTirar: (ids: number[]) => void;
+}) {
+  const api = useApi();
+  const [valores, setValores] = useState<Record<number, string>>({});
+  const [erros, setErros] = useState<Record<number, string>>({});
+  const [salvando, setSalvando] = useState(false);
+  const comNumero = pessoas.filter((c) => c.cracha_vale || c.matricula);
+  const digitados = pessoas.filter((c) => (valores[c.id] ?? '').trim());
+  const salvar = async () => {
+    setSalvando(true);
+    const novos: Record<number, string> = {};
+    let ok = 0;
+    for (const c of digitados) {
+      try { await api.put(`/efetivo/colaboradores/${c.id}/cracha`, { cracha: valores[c.id].trim() }); ok += 1; }
+      catch (e) { novos[c.id] = (e as Error).message; }
+    }
+    setErros(novos); setSalvando(false);
+    if (ok) toast.success(`${ok} crachá(s) salvo(s)`);
+    if (Object.keys(novos).length) toast.warning(`${Object.keys(novos).length} crachá(s) não salvo(s) — veja ao lado do nome`);
+  };
+  return (
+    <div className="flex flex-col gap-2 rounded-m-md border border-m-warning/40 bg-m-warning-subtle px-3 py-2.5 text-[12.5px] text-m-text-primary">
+      <p><b>{pessoas.length} pessoa(s) sem crachá do Simova</b> — sem crachá não entram em equipe. Resolva aqui mesmo:</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Botao onClick={() => onAutomatico(true)} disabled={dando}>{dando ? 'Definindo…' : `Dar crachá aos ${pessoas.length} (Vale, matrícula ou provisório)`}</Botao>
+        {comNumero.length > 0 && <Botao variante="secundario" onClick={() => onAutomatico(false)} disabled={dando}>Só crachá Vale ou matrícula ({comNumero.length})</Botao>}
+      </div>
+      <p className="text-m-text-secondary">
+        Provisório = PROV00001, PROV00002… até chegar o crachá da contratante (Vale): entra na equipe, na presença e no organograma,
+        não vai ao Simova e é trocado sozinho quando a planilha trouxer o crachá Vale (ou ao digitar o crachá na lista).
+        {comNumero.length > 0 && ' Quem tem crachá Vale ou matrícula livre recebe esse número em vez do provisório.'}
+      </p>
+      <p className="text-m-text-secondary">Ou digite o crachá de cada um:</p>
+      <ul className="grid max-h-[220px] gap-x-4 gap-y-1 overflow-auto md:grid-cols-2">
+        {pessoas.map((c) => (
+          <li key={c.id} className="flex flex-col gap-0.5">
+            <label className="flex items-center gap-2">
+              <span className="min-w-0 flex-1 truncate" title={c.nome}>{c.nome}</span>
+              <input value={valores[c.id] ?? ''} onChange={(e) => setValores((v) => ({ ...v, [c.id]: e.target.value }))}
+                placeholder={c.cracha_vale ?? c.matricula ?? 'crachá'} aria-label={`Crachá de ${c.nome}`}
+                className="h-8 w-[110px] shrink-0 rounded-[8px] border border-m-stroke bg-m-surface-field px-2 text-[12.5px] tabular-nums outline-none focus:border-m-accent" />
+            </label>
+            {erros[c.id] && <span className="text-[11.5px] font-semibold text-m-danger">{erros[c.id]}</span>}
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap gap-2">
+        <Botao variante="secundario" onClick={salvar} disabled={!digitados.length || salvando}>{salvando ? 'Salvando…' : `Salvar crachás digitados (${digitados.length})`}</Botao>
+        <Botao variante="secundario" onClick={() => onTirar(pessoas.map((c) => c.id))}>Tirar os sem crachá da seleção</Botao>
+      </div>
+    </div>
   );
 }
