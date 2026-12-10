@@ -12,7 +12,15 @@
   função → equipes, com Efetivo · Presentes (memória) · Faltas (justificadas) · Emprestados · Sem apontamento.
   Cada equipe abre os nomes com o apontamento: presente (hora · meio, ou "planilha do efetivo"), falta (motivo),
   emprestado ("em <equipe>"), sem apontamento.
+- Os **Presentes sem equipe** seguem o filtro de função e a busca (nome ou função): a lista e o indicador mostram
+  "N de total" enquanto há filtro; as funções de quem está sem equipe também entram nas opções do filtro.
 - Só front: os dados já vêm em `GET /presenca/dia` (spec 152: `falta`, `emprestimo`).
+
+## 3. Relato de erros — 504 nas consultas de fundo durante o deploy
+No deploy, o sino (`GET /notificacoes/contagem`) e o aviso de erros do super admin (`GET /erros/resumo`) pegaram 504 no mesmo
+segundo e viraram relato. São consultas leves e automáticas: 504 nelas é o proxy sem a API, como o 502/503 da spec 106.
+`CONSULTAS_DE_FUNDO` (`/mudancas`, `/notificacoes/contagem`, `/erros/resumo`) — no app (`lib/erros/relatar.ts::foraDoAr`, mesma
+tolerância de 90 s) e no servidor (`Relato.transitorio`). 504 em qualquer outra rota continua relato (rota lenta).
 
 ## 2. Efetivo — criar equipe com os selecionados
 - Com gente selecionada, uma barra presa embaixo da lista: N selecionada(s) · Criar equipe · Mover para… · Mover ·

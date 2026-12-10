@@ -158,6 +158,11 @@ def test_janela_de_deploy_nao_vira_relato(client):
     assert r == {"codigos": [codigo_de(x["id_local"]) for x in (fora, salvar, lento)], "recusados": 0}
     assert Relato.de_entrada(**deploy[0]).transitorio is True
     assert Relato.de_entrada(**{**deploy[0], "status": 500}).transitorio is False
+    # spec 166: 504 nas consultas de fundo (sino, aviso de erros, mudanças) é o deploy; na rota pesada continua relato
+    for acao in ("GET /notificacoes/contagem", "GET /erros/resumo", "GET /mudancas"):
+        assert Relato.de_entrada(**{**lento, "acao": acao, "mensagem": f"504 em {acao}"}).transitorio is True
+    assert Relato.de_entrada(**lento).transitorio is False
+    assert Relato.de_entrada(**{**lento, "acao": "POST /notificacoes/contagem"}).transitorio is False
 
 
 def test_rede_que_caiu_nao_vira_relato(client):

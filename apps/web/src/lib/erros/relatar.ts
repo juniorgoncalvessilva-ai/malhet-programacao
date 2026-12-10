@@ -132,6 +132,10 @@ export function relatarErro(e: { tipo: TipoErro; mensagem: string; pilha?: strin
  * Só se a API ficar sem responder por mais de 90 s vai um único relato "API indisponível". Qualquer resposta da API zera.
  */
 const TOLERANCIA_FORA = 90_000;
+/** Consultas de fundo, leves (spec 166): 504 nelas é o proxy sem a API (deploy), não rota lenta — mesma tolerância do 502/503. */
+const CONSULTAS_DE_FUNDO = ['/mudancas', '/notificacoes/contagem', '/erros/resumo'];
+export const foraDoAr = (status: number, acao: string) =>
+  status === 502 || status === 503 || (status === 504 && CONSULTAS_DE_FUNDO.some((c) => acao === `GET ${c}`));
 let foraDesde: number | null = null;
 let foraRelatado = false;
 /** Chamada pelo cliente a cada resposta que chegou da API (mesmo 4xx): ela está no ar. */
@@ -141,7 +145,7 @@ export function apiRespondeu() { foraDesde = null; foraRelatado = false; }
 export function relatarFalhaApi(metodo: string, caminho: string, status: number, mensagem: string, servidor?: { codigo?: string | null; ref?: string | null }) {
   if (typeof window === 'undefined' || status < 500) return;
   const acao = `${metodo.toUpperCase()} ${caminho.split('?')[0]}`;
-  if (status === 502 || status === 503) {
+  if (foraDoAr(status, acao)) {
     const agora = Date.now();
     foraDesde ??= agora;
     if (foraRelatado || agora - foraDesde < TOLERANCIA_FORA) return;

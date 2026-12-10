@@ -81,6 +81,10 @@ def codigo_de(id_local: str) -> str:
 SEM_REDE = re.compile(r"^(TypeError: )?network error$|Failed to fetch$|^(TypeError: )?Load failed$|NetworkError when attempting|"
                       r"net::ERR_|network connection was lost|Internet connection appears to be offline", re.I)
 
+# consultas automáticas e leves do app (mudanças, sino, aviso de erros): 504 nelas = API reiniciando (spec 166)
+CONSULTAS_DE_FUNDO = frozenset({"/mudancas", "/notificacoes/contagem", "/erros/resumo"})
+
+
 @dataclass(frozen=True)
 class Relato:
     id_local: str
@@ -130,10 +134,13 @@ class Relato:
     def transitorio(self) -> bool:
         """Consulta (GET) que deu 502/503: é a janela de deploy (a API reiniciando). Não vira relato (spec 106);
         se a API ficar fora do ar de verdade, o app manda um único "API indisponível", que não começa por GET.
-        504 (tempo esgotado com a API no ar) continua sendo relato: é rota lenta, não deploy."""
+        504 (tempo esgotado com a API no ar) continua sendo relato: é rota lenta, não deploy — exceto nas consultas de
+        fundo, leves (`CONSULTAS_DE_FUNDO`): nelas o 504 é o proxy sem a API durante o deploy (spec 166)."""
         if self.tipo in ("js", "promessa", "tela") and SEM_REDE.search(self.mensagem.strip()):
             return True  # spec 141: a conexão do aparelho caiu ("network error" do Safari) — não é defeito
-        return self.tipo == "api" and self.status in (502, 503) and self.acao.startswith("GET ")
+        if self.tipo != "api" or not self.acao.startswith("GET "):
+            return False
+        return self.status in (502, 503) or (self.status == 504 and self.acao[4:].split("?")[0] in CONSULTAS_DE_FUNDO)
 
     def comentar(self, texto: str) -> "Relato":
         return replace(self, comentario=limpar(texto, MAX_COMENTARIO))

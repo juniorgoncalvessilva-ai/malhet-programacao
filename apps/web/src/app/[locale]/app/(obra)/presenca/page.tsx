@@ -109,10 +109,17 @@ function Equipes() {
     }
     return [...m.entries()].sort(([a], [b]) => (a === SEM_SETOR ? 1 : b === SEM_SETOR ? -1 : a.localeCompare(b, 'pt-BR')));
   }, [d, busca, filtro, fSel]);
-  // funções do dia (pessoas nas equipes) com quantas pessoas cada uma tem — opções do filtro
+  // presentes sem equipe seguem a função e a busca (nome ou função) — o filtro vale para a tela toda
+  const semEquipe = useMemo(() => {
+    const t = busca.trim().toLowerCase();
+    return (d?.sem_equipe ?? []).filter((p) => (!fSel.size || fSel.has(funcaoDe(p)))
+      && (!t || [p.nome, p.funcao].some((x) => (x ?? '').toLowerCase().includes(t))));
+  }, [d, busca, fSel]);
+  const filtrando = fSel.size > 0 || !!busca.trim();
+  // funções do dia (nas equipes e presentes sem equipe) com quantas pessoas cada uma tem — opções do filtro
   const opcoesFuncao = useMemo(() => {
     const c = new Map<string, number>();
-    for (const e of d?.equipes ?? []) for (const p of e.pessoas) c.set(funcaoDe(p), (c.get(funcaoDe(p)) ?? 0) + 1);
+    for (const p of [...(d?.equipes ?? []).flatMap((e) => e.pessoas), ...(d?.sem_equipe ?? [])]) c.set(funcaoDe(p), (c.get(funcaoDe(p)) ?? 0) + 1);
     return [...c.entries()].sort(([a], [b]) => (a === SEM_FUNCAO ? 1 : b === SEM_FUNCAO ? -1 : a.localeCompare(b, 'pt-BR')))
       .map(([f, q]) => ({ valor: f, rotulo: `${f} (${q})` }));
   }, [d]);
@@ -154,7 +161,8 @@ function Equipes() {
           <Indicador rotulo="Nas equipes" valor={<Calculado chave="grupo" memoria={() => memGrupo('obra', d.equipes.filter((e) => e.total), d)}>{`${d.presentes_nas_equipes} de ${d.nas_equipes}`}</Calculado>}
             detalhe={d.nas_equipes ? `${n((d.presentes_nas_equipes / d.nas_equipes) * 100, 1)}% do efetivo` : undefined} />
           <Indicador rotulo="HH disponível" valor={`${n(d.hh_disponivel)} h`} detalhe="presentes × jornada" />
-          <Indicador rotulo="Presentes sem equipe" valor={d.sem_equipe.length} tom={d.sem_equipe.length ? 'atencao' : undefined} />
+          <Indicador rotulo="Presentes sem equipe" valor={filtrando ? `${semEquipe.length} de ${d.sem_equipe.length}` : d.sem_equipe.length}
+            detalhe={filtrando ? 'com o filtro' : undefined} tom={semEquipe.length ? 'atencao' : undefined} />
         </div>
       )}
       {q.isLoading && <Carregando />}
@@ -182,14 +190,14 @@ function Equipes() {
         );
       })}
 
-      {d && d.sem_equipe.length > 0 && (
+      {d && semEquipe.length > 0 && (
         <section aria-label="Presentes sem equipe" className="flex flex-col gap-2">
           <header className="flex items-center gap-3 border-b border-m-stroke-subtle pb-1.5">
             <h2 className="text-[15px] font-semibold text-m-warning">Presentes sem equipe</h2>
-            <span className="text-[13px] text-m-text-muted">{d.sem_equipe.length} pessoa(s) — coloque numa equipe pelo organograma</span>
+            <span className="text-[13px] text-m-text-muted">{semEquipe.length}{filtrando ? ` de ${d.sem_equipe.length}` : ''} pessoa(s) — coloque numa equipe pelo organograma</span>
           </header>
           <ul className="grid gap-x-6 gap-y-0.5 text-[13px] md:grid-cols-2 xl:grid-cols-3">
-            {d.sem_equipe.map((p) => <li key={p.id} className="truncate">{p.nome} <span className="text-m-text-muted">· {p.funcao ?? '—'} · {hora(p.hora)}</span></li>)}
+            {semEquipe.map((p) => <li key={p.id} className="truncate">{p.nome} <span className="text-m-text-muted">· {p.funcao ?? '—'} · {hora(p.hora)}</span></li>)}
           </ul>
         </section>
       )}

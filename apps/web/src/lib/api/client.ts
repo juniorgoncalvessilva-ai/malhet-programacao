@@ -15,9 +15,9 @@ export class ApiError extends Error {
 
 export type TokenGetter = () => Promise<string | null>;
 
-/** A API respondeu (qualquer coisa que não seja o proxy dizendo 502/503): zera a contagem de "fora do ar" (spec 106). */
+/** A API respondeu (qualquer coisa que não seja o proxy dizendo 502/503/504): zera a contagem de "fora do ar" (spec 106). */
 function chegou(res: Response) {
-  if (res.status !== 502 && res.status !== 503) apiRespondeu();
+  if (res.status < 502 || res.status > 504) apiRespondeu();
 }
 
 async function erro(res: Response, metodo = 'GET', caminho = ''): Promise<never> {
