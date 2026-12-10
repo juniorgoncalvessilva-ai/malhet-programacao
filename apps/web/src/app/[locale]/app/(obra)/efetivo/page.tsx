@@ -199,6 +199,17 @@ export default function EfetivoPage() {
           )}
         </p>
       )}
+      {!!r?.em_mobilizacao_em_equipe?.length && (
+        <p className="rounded-m-md border border-m-info/40 bg-m-info-subtle px-4 py-2 text-[13px] text-m-text-primary">
+          <b>Em mobilização já em equipe{(r.em_mobilizacao_em_equipe_total ?? 0) > 1 ? ` (${r.em_mobilizacao_em_equipe_total})` : ''}:</b>{' '}
+          {r.em_mobilizacao_em_equipe.slice(0, 12).map((x, i) => (
+            <span key={x.id}>{i ? ', ' : ''}<button type="button" className="font-semibold underline" onClick={() => setFicha(x.id)}>{x.nome}</button>
+              {' '}<span className="text-m-text-secondary">({x.situacao}{x.status_planilha ? ` · STATUS na planilha do DP: ${x.status_planilha}` : ' · STATUS em branco na planilha do DP'})</span></span>
+          ))}
+          {r.em_mobilizacao_em_equipe.length > 12 ? '…' : ''}. Não é desmobilizado: a situação vem da coluna STATUS da planilha do DP — vira Mobilizado
+          quando o DP marcar &quot;V&quot; ou quando a pessoa vier no Efetivo diário (RDO).
+        </p>
+      )}
       {!!r?.desmobilizados_encarregando?.length && (
         <p className="rounded-m-md border border-m-warning/40 bg-m-warning-subtle px-4 py-2 text-[13px] text-m-text-primary">
           <b>Desmobilizados que ainda são encarregados:</b> {r.desmobilizados_encarregando.slice(0, 12).join(', ')}. Troque o encarregado da equipe em <a href="equipes" className="font-semibold underline">Equipes</a>.
@@ -275,7 +286,8 @@ export default function EfetivoPage() {
                   <td className="border-b border-m-row px-2 py-1.5">
                     {c.encarregado_de ? <><b className="text-m-text-primary">{c.encarregado_de}</b><div className="text-[11px] text-m-text-muted">encarregado</div></>
                       : c.equipe ?? <span className="text-m-text-muted">—</span>}
-                    {c.equipe && !['MOBILIZADO', 'AFASTADO'].includes(c.situacao) && <div className="text-[11px] font-semibold text-m-warning">desmobilizado na equipe</div>}
+                    {c.equipe && ['DESMOBILIZADO', 'DESISTENCIA'].includes(c.situacao) && <div className="text-[11px] font-semibold text-m-warning">desmobilizado na equipe</div>}
+                    {c.equipe && ['EM_PROCESSO', 'AGUARDANDO_CRACHA', 'PREVISTO'].includes(c.situacao) && <div className="text-[11px] font-semibold text-m-info">em mobilização na equipe</div>}
                   </td>
                 </tr>
               ))}

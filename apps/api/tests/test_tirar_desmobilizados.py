@@ -31,3 +31,17 @@ def test_encarregado_desmobilizado_aparece_no_aviso(client):
     client.post("/api/equipes", json={"nome": "EQUIPE DO DEMITIDO", "encarregado_cracha": "115012", "encarregado_nome": "DEMITIDO TESTE"})
     res = client.get("/api/efetivo/resumo").json()
     assert any(x.startswith("DEMITIDO TESTE") and "EQUIPE DO DEMITIDO" in x for x in res["desmobilizados_encarregando"]), res
+
+
+def test_em_mobilizacao_na_equipe_nao_e_desmobilizado(client):
+    """Spec 166: "Em processo"/previsto/aguardando crachá numa equipe não é desmobilizado — é aviso à parte, com o STATUS
+    da planilha, e o "Tirar os N" não o leva junto."""
+    client.post("/api/efetivo/importar", files={"arquivo": ("EFETIVO.xlsx", efetivo(1))})
+    r = client.post("/api/equipes", json={"nome": "EQUIPE MOB", "membros": [{"cracha": "115015", "nome": "PREVISTO TESTE"},
+                                                                       {"cracha": "115012", "nome": "DEMITIDO TESTE"}]})
+    assert r.status_code == 201, r.text
+    res = client.get("/api/efetivo/resumo").json()
+    assert res["desmobilizados_em_equipe"] == ["DEMITIDO TESTE"] and len(res["desmobilizados_em_equipe_ids"]) == 1
+    mob = res["em_mobilizacao_em_equipe"]
+    assert [x["nome"] for x in mob] == ["PREVISTO TESTE"] and mob[0]["situacao"] == "Mobilização prevista"
+    assert res["em_mobilizacao_em_equipe_total"] == 1

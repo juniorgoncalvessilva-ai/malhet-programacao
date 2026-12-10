@@ -42,6 +42,11 @@ class Situacao(StrEnum):
         """Conta no efetivo da obra (mobilizado ou afastado temporariamente)."""
         return self in (Situacao.MOBILIZADO, Situacao.AFASTADO)
 
+    @property
+    def saiu(self) -> bool:
+        """Deixou a obra (desmobilizado ou desistência). Em mobilização numa equipe não é desmobilizado (spec 166)."""
+        return self in (Situacao.DESMOBILIZADO, Situacao.DESISTENCIA)
+
 
 def chave_texto(t: str | None) -> str:
     s = unicodedata.normalize("NFD", t or "")

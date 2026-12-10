@@ -146,9 +146,15 @@ def resumo(s: Session = Depends(get_session), c: ContextoObra = Depends(ler)):
     ult = s.scalar(select(ImportacaoEfetivoModel).where(ImportacaoEfetivoModel.obra_id == c.obra_id)
                    .order_by(ImportacaoEfetivoModel.id.desc()).limit(1))
     # spec 161: a mesma regra da coluna Equipe (número normalizado, crachá ou matrícula) — antes comparava o crachá cru
-    desm = [m for m in cs if not Situacao(m.situacao).ativo and _da_pessoa(m, membro)]
+    # spec 166: desmobilizado é quem saiu (desmobilizado/desistência); em mobilização (em processo, aguardando crachá,
+    # previsto) já em equipe é outro aviso — a pessoa pode estar trabalhando e o STATUS do DP ainda não virou "V"
+    def saiu(m: ColaboradorModel) -> bool:
+        return Situacao(m.situacao).saiu
+
+    desm = [m for m in cs if saiu(m) and _da_pessoa(m, membro)]
     desm_em_equipe = [m.nome for m in desm]
-    desm_encarregando = [f"{m.nome} ({_da_pessoa(m, enc).nome})" for m in cs if not Situacao(m.situacao).ativo and _da_pessoa(m, enc)]
+    desm_encarregando = [f"{m.nome} ({_da_pessoa(m, enc).nome})" for m in cs if saiu(m) and _da_pessoa(m, enc)]
+    mob_em_equipe = [m for m in cs if Situacao(m.situacao).em_mobilizacao and (_da_pessoa(m, membro) or _da_pessoa(m, enc))]
     funcoes_sem = {m.funcao_chave for m in ativos if m.funcao_chave and not (m.funcao_chave in dp and (dp[m.funcao_chave].recurso or dp[m.funcao_chave].ignorar))}
     return {
         "total": len(cs), "por_situacao": por_sit,
@@ -159,6 +165,9 @@ def resumo(s: Session = Depends(get_session), c: ContextoObra = Depends(ler)):
         "desmobilizados_em_equipe": desm_em_equipe[:50], "desmobilizados_em_equipe_total": len(desm_em_equipe),
         "desmobilizados_em_equipe_ids": [m.id for m in desm],
         "desmobilizados_encarregando": desm_encarregando[:50],
+        "em_mobilizacao_em_equipe": [{"id": m.id, "nome": m.nome, "situacao": Situacao(m.situacao).rotulo,
+                                      "status_planilha": m.status_original} for m in mob_em_equipe[:50]],
+        "em_mobilizacao_em_equipe_total": len(mob_em_equipe),
         "funcoes_sem_depara": len(funcoes_sem),
         "ultima_importacao": ({"arquivo": ult.arquivo, "em": ult.importado_em.isoformat(), "resumo": ult.resumo}
                               if ult else None),
@@ -744,9 +753,9 @@ def organograma(q: str | None = None, vista: str = "setor", s: Session = Depends
             base["frente"], base["area"] = frente_de.get(e.id, (None, None))
         for mb in e.membros:
             m = cs.get(mb.cracha)
-            if m is not None and (not Situacao(m.situacao).ativo or m.id in responsaveis):
+            if m is not None and (Situacao(m.situacao).saiu or m.id in responsaveis):
                 na_equipe.add(mb.cracha)
-                continue  # desmobilizado (alerta no efetivo) ou responsável (já está na caixa dele)
+                continue  # desmobilizado (alerta no efetivo; em mobilização aparece — spec 166) ou responsável (já está na caixa dele)
             pessoas.append(PessoaOrg(mb.cracha, m.nome if m else mb.nome, (m.funcao if m else None) or mb.funcao or "",
                                      "equipe", papel="membro", **base))
             na_equipe.add(mb.cracha)

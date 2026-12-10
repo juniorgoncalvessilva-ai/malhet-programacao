@@ -200,6 +200,8 @@ export interface ResumoEfetivo {
   total: number; ativos: number; em_mobilizacao: number; sem_equipe: number; fora_do_ultimo_arquivo: number;
   por_situacao: Partial<Record<SituacaoEfetivo, number>>; por_empresa: Record<string, number>;
   desmobilizados_em_equipe: string[]; desmobilizados_em_equipe_total?: number; desmobilizados_em_equipe_ids?: number[];
+  /** spec 166: em processo/aguardando crachá/previsto já numa equipe (não é desmobilizado) */
+  em_mobilizacao_em_equipe?: { id: number; nome: string; situacao: string; status_planilha: string | null }[]; em_mobilizacao_em_equipe_total?: number;
   desmobilizados_encarregando?: string[]; funcoes_sem_depara: number;
   ultima_importacao: { arquivo: string; em: string; resumo: Record<string, unknown> } | null;
 }

@@ -37,3 +37,16 @@ tolerância de 90 s) e no servidor (`Relato.transitorio`). 504 em qualquer outra
 
 ## Testes
 `tests/test_efetivo_nova_equipe.py` (dados fictícios).
+
+## 4. "Em processo" numa equipe não é desmobilizado
+Caso real: uma pessoa com STATUS do DP diferente de "V" (situação **Em processo** desde a entrada) estava numa equipe e
+aparecia em "Desmobilizados ainda em equipe". "Voltou ao arquivo" no histórico é só "veio na planilha de novo" — a situação
+continuou a da coluna STATUS. O aviso contava como desmobilizado tudo o que não era mobilizado/afastado.
+- `Situacao.saiu` = desmobilizado ou desistência. Só esses entram em "Desmobilizados ainda em equipe" (e no "Tirar os N").
+- Em mobilização (em processo, aguardando crachá, previsto) numa equipe = aviso à parte "Em mobilização já em equipe", com o
+  STATUS da planilha do DP e o nome abrindo a ficha (`resumo.em_mobilizacao_em_equipe`); na lista, "em mobilização na equipe".
+- Organograma: membro em mobilização aparece na equipe (antes sumia como se tivesse saído).
+
+## 5. Recusa da API em confirmação aparece na tela
+`useConfirmar` engolia o erro do `executar` (o 422 de `PUT /efetivo/equipe` — sem crachá, é o encarregado… — só ficava no
+console). Agora a mensagem da API vai num aviso (5xx continua com o aviso do relato).

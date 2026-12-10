@@ -2,7 +2,9 @@
 
 import { AlertTriangle, Info } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { toast } from 'sonner';
 import { Botao } from '@/components/Obra/ui';
+import { ApiError } from '@/lib/api/client';
 
 /** Confirmação padrão dos CRUDs (no lugar do window.confirm do navegador). */
 export interface PedidoConfirmacao {
@@ -39,7 +41,12 @@ export function ConfirmarProvider({ children }: { children: ReactNode }) {
     if (!pedido) return;
     if (!pedido.executar) { fechar(true); return; }
     setRodando(true);
-    try { await pedido.executar(); fechar(true); } catch { setRodando(false); fechar(false); }
+    try { await pedido.executar(); fechar(true); } catch (e) {
+      // a recusa da API (422: sem crachá, é o encarregado…) aparece para a pessoa — antes só ficava no console (spec 166);
+      // 5xx já tem o aviso com o código do relato
+      if (!(e instanceof ApiError && e.status >= 500)) toast.error(e instanceof Error && e.message ? e.message : 'Não deu certo desta vez.', { duration: 9000 });
+      setRodando(false); fechar(false);
+    }
   };
 
   return (
