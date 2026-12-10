@@ -444,6 +444,11 @@ class NovaEquipeIn(BaseModel):
     jornada_horas: float = Field(9.0, gt=0, le=24)
     responsavel: str | None = None
     codigo_simova: str | None = None
+    # spec 166: a equipe já sai do efetivo com os líderes e o lugar no organograma
+    responsavel_id: int | None = None  # engenheiro/responsável (pessoa do efetivo)
+    supervisor_id: int | None = None
+    setor_id: int | None = None
+    subsetor_id: int | None = None  # disciplina do setor
 
 
 @router.post("/equipes", status_code=201)
@@ -458,6 +463,9 @@ def criar_equipe(d: NovaEquipeIn, s: Session = Depends(get_session), c: Contexto
     if s.scalar(select(EquipeModel).where(EquipeModel.obra_id == c.obra_id, EquipeModel.nome == d.nome.strip())):
         raise DomainError(f"já existe a equipe {d.nome}", "nome")
     enc = _colab(s, c, d.encarregado_id)
+    resp = _colab(s, c, d.responsavel_id) if d.responsavel_id else None
+    sup = _colab(s, c, d.supervisor_id) if d.supervisor_id else None
+    setor_id, subsetor_id = _lugar_no_organograma(s, c.obra_id, d.setor_id, d.subsetor_id)
     sem = [m.nome for m in (_colab(s, c, x) for x in d.colaboradores) if not m.cracha]
     if sem:
         raise DomainError(f"sem crachá/matrícula (defina o crachá ou tire da seleção): {', '.join(sem)}", "colaboradores")
@@ -474,7 +482,9 @@ def criar_equipe(d: NovaEquipeIn, s: Session = Depends(get_session), c: Contexto
         codigo = str(max(usados, default=0) + 1)
     e = EquipeModel(obra_id=c.obra_id, nome=d.nome.strip(), encarregado_cracha=enc.cracha,
                     encarregado_nome=enc.nome, jornada_horas=d.jornada_horas, turno=d.turno,
-                    responsavel=d.responsavel, codigo_simova=codigo, ativo=True)
+                    responsavel=(resp.nome[:150] if resp else d.responsavel), codigo_simova=codigo, ativo=True,
+                    responsavel_id=resp.id if resp else None, supervisor_id=sup.id if sup else None,
+                    setor_id=setor_id, subsetor_id=subsetor_id)
     s.add(e)
     s.flush()
     _tirar_de_equipes(s, c.obra_id, enc)
@@ -483,6 +493,23 @@ def criar_equipe(d: NovaEquipeIn, s: Session = Depends(get_session), c: Contexto
             _mover(s, c, _colab(s, c, cid), e)
     s.flush()
     return {"id": e.id, "nome": e.nome, "codigo_simova": e.codigo_simova, "membros": len(e.membros)}
+
+
+def _lugar_no_organograma(s: Session, obra_id: int, setor_id: int | None, subsetor_id: int | None) -> tuple[int | None, int | None]:
+    """Setor e disciplina da obra; a disciplina leva o setor dela (escolher só a disciplina basta)."""
+    if subsetor_id:
+        sub = s.get(SubsetorObraModel, subsetor_id)
+        if sub is None or sub.obra_id != obra_id:
+            raise NotFoundError("Disciplina", subsetor_id)
+        if setor_id and setor_id != sub.setor_id:
+            raise DomainError("a disciplina escolhida é de outro setor", "subsetor_id")
+        return sub.setor_id, sub.id
+    if setor_id:
+        st = s.get(SetorObraModel, setor_id)
+        if st is None or st.obra_id != obra_id:
+            raise NotFoundError("Setor", setor_id)
+        return st.id, None
+    return None, None
 
 
 # ---- de-para de funções ---------------------------------------------------------------------------------

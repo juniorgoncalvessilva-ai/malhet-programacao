@@ -12,8 +12,10 @@ import { Botao, Cabecalho, Campo, Chip, Indicador, Painel } from '@/components/O
 import { useApi } from '@/hooks/programacao/useApi';
 import { Link } from '@/i18n/navigation';
 import { Carregando } from '@/components/Obra/Esqueleto';
+import { MultiSelecao } from '@/components/Obra/MultiSelecao';
+import type { EmprestimoDiaObra, FaltaDiaObra } from '@/lib/presenca/dia';
 
-interface PessoaDia { id: number; nome: string; matricula: string | null; funcao: string | null; papel: string; presente: boolean; hora: string | null; meio: string | null; leituras?: number }
+interface PessoaDia { id: number; nome: string; matricula: string | null; funcao: string | null; papel: string; presente: boolean; hora: string | null; meio: string | null; leituras?: number; falta?: FaltaDiaObra | null; emprestimo?: EmprestimoDiaObra | null }
 interface Setor { id: number; nome: string; cor: string | null }
 interface EquipeDia {
   equipe_id: number; nome: string; encarregado: string | null; jornada: number; total: number; presentes: number; hh_disponivel: number;
@@ -30,6 +32,21 @@ const MEIO: Record<string, string> = { nfc: 'NFC', qr: 'QR', codigo: 'código', 
 const hora = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '');
 const semCracha = (s: string | null) => (s ?? '').replace(/^\s*\d+\s*::\s*/, '');
 const SEM_SETOR = 'Sem setor';
+const SEM_FUNCAO = 'Sem função';
+const funcaoDe = (p: PessoaDia) => (p.funcao ?? '').trim() || SEM_FUNCAO;
+
+/** Spec 166: o cartão da equipe só com as pessoas das funções escolhidas (contagens e HH refeitos com elas). */
+function soDasFuncoes(e: EquipeDia, funcoes: Set<string>): EquipeDia {
+  if (!funcoes.size) return e;
+  const pessoas = e.pessoas.filter((p) => funcoes.has(funcaoDe(p)));
+  const presentes = pessoas.filter((p) => p.presente).length;
+  const por = new Map<string, { funcao: string; presentes: number; total: number }>();
+  for (const p of pessoas) {
+    const f = funcaoDe(p); const x = por.get(f) ?? { funcao: f, presentes: 0, total: 0 };
+    x.total += 1; if (p.presente) x.presentes += 1; por.set(f, x);
+  }
+  return { ...e, pessoas, total: pessoas.length, presentes, hh_disponivel: presentes * e.jornada, por_funcao: [...por.values()] };
+}
 
 const memHH = (e: EquipeDia): MemoriaCalculo => ({
   chave: 'hh', titulo: `HH disponível · ${e.nome}`, valor: `${n(e.hh_disponivel)} h`, formula: 'presentes × jornada da equipe',
@@ -72,13 +89,16 @@ function Equipes() {
   const [baixando, setBaixando] = useState(false);
   const [filtro, setFiltro] = useState<'todas' | 'faltas' | 'completas'>('todas');
   const [aberta, setAberta] = useState<Set<number>>(new Set());
+  const [funcoes, setFuncoes] = useState<string[]>([]);
+  const [vista, setVista] = useState<'equipes' | 'funcao'>('equipes');
+  const fSel = useMemo(() => new Set(funcoes), [funcoes]);
   const q = useQuery({ queryKey: ['presenca', 'dia', data], queryFn: () => api.get<Dia>(`/presenca/dia?data=${data}`) });
   const d = q.data;
   const alternar = (id: number) => setAberta((s) => { const x = new Set(s); if (x.has(id)) x.delete(id); else x.add(id); return x; });
 
   const grupos = useMemo(() => {
     const t = busca.trim().toLowerCase();
-    const eqs = (d?.equipes ?? []).filter((e) => e.total)
+    const eqs = (d?.equipes ?? []).map((e) => soDasFuncoes(e, fSel)).filter((e) => e.total)
       .filter((e) => filtro === 'todas' || (filtro === 'faltas' ? e.presentes < e.total : e.presentes === e.total))
       .filter((e) => !t || [e.nome, e.encarregado, e.setor?.nome, ...e.pessoas.map((p) => p.nome)].some((x) => (x ?? '').toLowerCase().includes(t)));
     const m = new Map<string, { setor: Setor | null; equipes: EquipeDia[] }>();
@@ -88,7 +108,14 @@ function Equipes() {
       m.get(k)!.equipes.push(e);
     }
     return [...m.entries()].sort(([a], [b]) => (a === SEM_SETOR ? 1 : b === SEM_SETOR ? -1 : a.localeCompare(b, 'pt-BR')));
-  }, [d, busca, filtro]);
+  }, [d, busca, filtro, fSel]);
+  // funções do dia (pessoas nas equipes) com quantas pessoas cada uma tem — opções do filtro
+  const opcoesFuncao = useMemo(() => {
+    const c = new Map<string, number>();
+    for (const e of d?.equipes ?? []) for (const p of e.pessoas) c.set(funcaoDe(p), (c.get(funcaoDe(p)) ?? 0) + 1);
+    return [...c.entries()].sort(([a], [b]) => (a === SEM_FUNCAO ? 1 : b === SEM_FUNCAO ? -1 : a.localeCompare(b, 'pt-BR')))
+      .map(([f, q]) => ({ valor: f, rotulo: `${f} (${q})` }));
+  }, [d]);
   const todasAbertas = grupos.length > 0 && grupos.every(([, g]) => g.equipes.every((e) => aberta.has(e.equipe_id)));
 
   return (
@@ -111,8 +138,14 @@ function Equipes() {
           <Chip ativo={filtro === 'todas'} onClick={() => setFiltro('todas')}>Todas</Chip>
           <Chip ativo={filtro === 'faltas'} onClick={() => setFiltro('faltas')}>Com ausentes</Chip>
           <Chip ativo={filtro === 'completas'} onClick={() => setFiltro('completas')}>Completas</Chip>
+          <Chip ativo={vista === 'funcao'} onClick={() => setVista(vista === 'funcao' ? 'equipes' : 'funcao')}>Por função</Chip>
           <Chip onClick={() => setAberta(todasAbertas ? new Set() : new Set(grupos.flatMap(([, g]) => g.equipes.map((e) => e.equipe_id))))}>
             {todasAbertas ? 'Recolher nomes' : 'Mostrar nomes'}</Chip>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[13px] font-medium text-m-text-secondary">Função</span>
+          <MultiSelecao rotulo="função" valor={funcoes} opcoes={opcoesFuncao} onChange={setFuncoes} comNa={false} largura="w-[260px]" />
+          {funcoes.length > 0 && <button type="button" onClick={() => setFuncoes([])} className="self-start text-[12px] font-semibold text-m-accent">Todas as funções</button>}
         </div>
       </div>
       {d && (
@@ -128,7 +161,9 @@ function Equipes() {
       {d && !d.presentes && <Painel titulo="Ninguém registrado"><p className="text-[13px] text-m-text-muted">Nenhuma leitura de presença neste dia. As leituras entram pelo app de campo (botão Presença) e sobem quando o celular tem internet.</p></Painel>}
       {d && !grupos.length && d.presentes > 0 && <p className="text-[13px] text-m-text-muted">Nenhuma equipe com esse filtro.</p>}
 
-      {grupos.map(([nome, g]) => {
+      {vista === 'funcao' && d && <PorFuncao grupos={grupos} />}
+
+      {vista === 'equipes' && grupos.map(([nome, g]) => {
         const pres = g.equipes.reduce((a, e) => a + e.presentes, 0); const tot = g.equipes.reduce((a, e) => a + e.total, 0);
         const hh = g.equipes.reduce((a, e) => a + e.hh_disponivel, 0);
         const cor = g.setor?.cor ?? 'var(--m-stroke)';
@@ -207,5 +242,116 @@ function CartaoEquipe({ e, cor, aberta, onAlternar }: { e: EquipeDia; cor: strin
         </ul>
       )}
     </article>
+  );
+}
+
+// ---- spec 166: funções por equipe e os apontamentos do dia -------------------------------------------------------
+type Apontamento = 'presente' | 'emprestado' | 'falta' | 'sem';
+const apontamentoDe = (p: PessoaDia): Apontamento => (p.presente ? (p.emprestimo ? 'emprestado' : 'presente') : p.falta ? 'falta' : 'sem');
+interface LinhaFuncao { equipe: EquipeDia; pessoas: PessoaDia[]; presentes: number; emprestados: number; faltas: number; justificadas: number; sem: number }
+
+function contar(equipe: EquipeDia, pessoas: PessoaDia[]): LinhaFuncao {
+  const a = pessoas.map(apontamentoDe);
+  return { equipe, pessoas, presentes: a.filter((x) => x === 'presente' || x === 'emprestado').length, emprestados: a.filter((x) => x === 'emprestado').length,
+    faltas: a.filter((x) => x === 'falta').length, justificadas: pessoas.filter((p) => !p.presente && p.falta?.justificada).length, sem: a.filter((x) => x === 'sem').length };
+}
+
+const memFuncao = (funcao: string, linhas: LinhaFuncao[]): MemoriaCalculo => {
+  const t = linhas.reduce((x, l) => ({ tot: x.tot + l.pessoas.length, pres: x.pres + l.presentes, f: x.f + l.faltas, sem: x.sem + l.sem }), { tot: 0, pres: 0, f: 0, sem: 0 });
+  return {
+    chave: 'funcao', titulo: `${funcao} · apontamentos do dia`, valor: `${t.pres} de ${t.tot}`, formula: 'presentes + faltas + sem apontamento = efetivo da função',
+    passos: [...linhas.map((l) => ({ descricao: l.equipe.nome, conta: `${l.presentes} presente(s) · ${l.faltas} falta(s) · ${l.sem} sem apontamento`, resultado: `${l.presentes}/${l.pessoas.length}`, destaque: false })),
+      { descricao: 'Total da função', conta: `${t.pres} + ${t.f} + ${t.sem} = ${t.tot}`, resultado: t.tot ? `${n((t.pres / t.tot) * 100, 1)}%` : '—', destaque: true }],
+    fontes: [{ dado: 'Presença', valor: String(t.pres), origem: 'Leituras do dia (crachá, rosto, lista, planilha do efetivo)', local: '1ª leitura válida de cada pessoa' },
+      { dado: 'Faltas', valor: String(t.f), origem: 'Faltas apontadas (apontador ou planilha do efetivo diário)', local: 'motivo de cada falta' },
+      { dado: 'Função', valor: funcao, origem: 'Efetivo (função do DP)', local: 'membros e encarregado das equipes' }],
+    notas: ['Emprestado = presente trabalhando em outra equipe; continua contando na equipe dele.', 'Sem apontamento = nem leitura de presença nem falta lançada no dia.'],
+  };
+};
+
+const ROTULO_AP: Record<Apontamento, string> = { presente: 'presente', emprestado: 'emprestado', falta: 'falta', sem: 'sem apontamento' };
+const COR_AP: Record<Apontamento, string> = { presente: 'text-m-success', emprestado: 'text-m-accent', falta: 'text-m-warning', sem: 'text-m-danger' };
+
+/** Tabela Função → equipes: efetivo, presentes, faltas (com motivo), emprestados e quem ficou sem apontamento. */
+function PorFuncao({ grupos }: { grupos: [string, { setor: Setor | null; equipes: EquipeDia[] }][] }) {
+  const [aberta, setAberta] = useState<string | null>(null);
+  const funcoes = useMemo(() => {
+    const m = new Map<string, LinhaFuncao[]>();
+    for (const [, g] of grupos) for (const e of g.equipes) {
+      const porF = new Map<string, PessoaDia[]>();
+      for (const p of e.pessoas) { const f = funcaoDe(p); porF.set(f, [...(porF.get(f) ?? []), p]); }
+      for (const [f, ps] of porF) m.set(f, [...(m.get(f) ?? []), contar(e, ps)]);
+    }
+    return [...m.entries()].sort(([a], [b]) => (a === SEM_FUNCAO ? 1 : b === SEM_FUNCAO ? -1 : a.localeCompare(b, 'pt-BR')));
+  }, [grupos]);
+  if (!funcoes.length) return <p className="text-[13px] text-m-text-muted">Nenhuma pessoa com esse filtro.</p>;
+  const th = 'px-2.5 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-m-text-muted';
+  const tdN = 'px-2.5 py-1.5 text-right tabular-nums';
+  return (
+    <Painel titulo="Quais funções cada equipe tem e o que foi apontado?">
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[720px] text-[13px]">
+          <thead><tr className="border-b border-m-stroke-subtle">
+            <th className={th}>Função / equipe</th><th className={`${th} text-right`}>Efetivo</th><th className={`${th} text-right`}>Presentes</th>
+            <th className={`${th} text-right`}>Faltas</th><th className={`${th} text-right`}>Emprestados</th><th className={`${th} text-right`}>Sem apontamento</th>
+          </tr></thead>
+          <tbody>
+            {funcoes.map(([f, linhas]) => {
+              const tot = linhas.reduce((a, l) => a + l.pessoas.length, 0); const pres = linhas.reduce((a, l) => a + l.presentes, 0);
+              const fal = linhas.reduce((a, l) => a + l.faltas, 0); const emp = linhas.reduce((a, l) => a + l.emprestados, 0);
+              const sem = linhas.reduce((a, l) => a + l.sem, 0);
+              return [
+                <tr key={f} className="border-t border-m-stroke-subtle bg-m-row">
+                  <td className="px-2.5 py-2 font-semibold text-m-text-primary">{f} <span className="font-normal text-m-text-muted">· {linhas.length} equipe(s)</span></td>
+                  <td className={`${tdN} font-semibold`}>{tot}</td>
+                  <td className={`${tdN} font-semibold text-m-success`}><Calculado chave="funcao" memoria={() => memFuncao(f, linhas)}>{String(pres)}</Calculado></td>
+                  <td className={`${tdN} font-semibold ${fal ? 'text-m-warning' : ''}`}>{fal}</td>
+                  <td className={`${tdN} font-semibold`}>{emp}</td>
+                  <td className={`${tdN} font-semibold ${sem ? 'text-m-danger' : ''}`}>{sem}</td>
+                </tr>,
+                ...linhas.map((l) => {
+                  const k = `${f}|${l.equipe.equipe_id}`;
+                  const motivos = [...new Set(l.pessoas.filter((p) => !p.presente && p.falta).map((p) => p.falta!.rotulo))];
+                  return [
+                    <tr key={k} className="border-t border-m-stroke-subtle">
+                      <td className="px-2.5 py-1.5 pl-6">
+                        <button type="button" onClick={() => setAberta(aberta === k ? null : k)} aria-expanded={aberta === k}
+                          className="flex items-center gap-1 text-left text-m-text-secondary hover:text-m-accent">
+                          {aberta === k ? <ChevronDown size={13} /> : <ChevronRight size={13} />}{l.equipe.nome}
+                          {l.equipe.encarregado && <span className="text-[11.5px] text-m-text-muted">· Enc. {semCracha(l.equipe.encarregado)}</span>}
+                        </button>
+                      </td>
+                      <td className={tdN}>{l.pessoas.length}</td>
+                      <td className={`${tdN} text-m-success`}>{l.presentes}</td>
+                      <td className={`${tdN} ${l.faltas ? 'text-m-warning' : 'text-m-text-muted'}`} title={motivos.join(', ') || undefined}>
+                        {l.faltas}{l.faltas > 0 && <span className="block text-[11px]">{l.justificadas} justificada(s)</span>}</td>
+                      <td className={`${tdN} text-m-text-muted`}>{l.emprestados}</td>
+                      <td className={`${tdN} ${l.sem ? 'text-m-danger' : 'text-m-text-muted'}`}>{l.sem}</td>
+                    </tr>,
+                    aberta === k && (
+                      <tr key={`${k}-nomes`}><td colSpan={6} className="px-2.5 pb-2 pl-10">
+                        <ul className="grid gap-x-6 text-[12.5px] md:grid-cols-2">
+                          {l.pessoas.map((p) => {
+                            const a = apontamentoDe(p);
+                            const det = a === 'falta' ? `${p.falta!.rotulo}${p.falta!.observacao ? ` — ${p.falta!.observacao}` : ''}`
+                              : a === 'emprestado' ? `em ${p.emprestimo!.para_equipe}` : a === 'presente' ? (p.meio === 'planilha' ? MEIO.planilha : `${hora(p.hora)} · ${MEIO[p.meio ?? ''] ?? p.meio ?? ''}`) : '';
+                            return (
+                              <li key={p.id} className="flex justify-between gap-2 border-t border-m-stroke-subtle py-1">
+                                <span className="truncate">{p.nome}</span>
+                                <span className={`shrink-0 text-[11.5px] font-semibold ${COR_AP[a]}`}>{ROTULO_AP[a]}{det && <span className="font-normal text-m-text-muted"> · {det}</span>}</span>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </td></tr>
+                    ),
+                  ];
+                }),
+              ];
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Painel>
   );
 }

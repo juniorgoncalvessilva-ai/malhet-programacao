@@ -9,7 +9,7 @@ import { Abas } from '@/components/Obra/Abas';
 import { ResumoEfetivo } from '@/components/Obra/ResumoEfetivo';
 import { CadastrosPendentes } from '@/components/Obra/CadastrosPendentes';
 import { FichaColaborador } from '@/components/Efetivo/FichaColaborador';
-import { Botao, Cabecalho, Campo, Chip, Erro, Indicador, Painel, Pilula, Selecao, UploadForm, dataBR } from '@/components/Obra/ui';
+import { Botao, Cabecalho, Campo, Chip, Indicador, Painel, Pilula, Selecao, UploadForm, dataBR } from '@/components/Obra/ui';
 import { chaves, useEquipes } from '@/hooks/programacao/queries';
 import { k, useEfetivo, useMovimentosEfetivo, useResumoEfetivo } from '@/hooks/programacao/planejamento';
 import { useApi } from '@/hooks/programacao/useApi';
@@ -18,12 +18,11 @@ import type { Colaborador, SituacaoEfetivo } from '@/lib/api/types';
 import { useObra } from '@/lib/obra/ObraProvider';
 import { SITUACOES, TOM_SITUACAO } from '@/lib/efetivo/situacoes';
 import { Carregando, LinhasCarregando } from '@/components/Obra/Esqueleto';
-import { type ConfigNomeEquipe, limparDisciplina, nomeEquipe } from '@/lib/equipes/nome';
+import { NovaEquipeEfetivo } from '@/components/Efetivo/NovaEquipeEfetivo';
 
 const TOM = TOM_SITUACAO;
 /** Desenha a lista aos poucos (todo mundo aparece: mais linhas entram ao rolar), para a tela não travar com milhares. */
 const LOTE = 200;
-type NovaEquipe = { nome: string; encarregado_id: string; turno: string; jornada_horas: string; responsavel: string; disciplina: string; manual: boolean };
 
 /** Resposta de PUT /efetivo/equipe (spec 161): ao tirar, quem saiu, quem já estava sem equipe e quem continua. */
 interface RespostaMover {
@@ -59,14 +58,10 @@ export default function EfetivoPage() {
   const [q, setQ] = useState('');
   const [soSemEquipe, setSoSemEquipe] = useState(false);
   const [sel, setSel] = useState<Set<number>>(new Set());
-  const [nova, setNova] = useState<NovaEquipe | null>(null);
-  // spec 107: nome no padrão da obra (número automático + disciplina digitada)
-  const configNome = useQuery({ queryKey: ['equipes-config'], queryFn: () => api.get<ConfigNomeEquipe>('/equipes/config'), enabled: !!nova });
-  const padraoNome = !!nova && !nova.manual && !!configNome.data;
+  const [criando, setCriando] = useState(false);
   const [destino, setDestino] = useState('');
   const [importando, setImportando] = useState(false);
   const [diario, setDiario] = useState<EfetivoDiario | null>(null);
-  const [erro, setErro] = useState<unknown>(null);
   const atualizar = () => { qc.invalidateQueries({ queryKey: k.efetivo }); qc.invalidateQueries({ queryKey: chaves.equipes }); qc.invalidateQueries({ queryKey: ['programacao'] }); };
 
   const todos = lista.data ?? [];
@@ -105,18 +100,6 @@ export default function EfetivoPage() {
         : `${x.novos} novo(s), ${x.atualizados} atualizado(s), ${x.fora_do_arquivo} fora do arquivo`);
       atualizar();
     } catch (e) { toast.error((e as Error).message); } finally { setImportando(false); }
-  };
-  const criarEquipe = async () => {
-    if (!nova) return;
-    try {
-      const e = await api.post<{ nome: string; codigo_simova: string }>('/efetivo/equipes', {
-        nome: padraoNome ? '' : nova.nome, disciplina_padrao: padraoNome ? limparDisciplina(nova.disciplina) : null,
-        encarregado_id: Number(nova.encarregado_id), colaboradores: [...sel],
-        turno: nova.turno, jornada_horas: Number(nova.jornada_horas) || 9, responsavel: nova.responsavel || null,
-      });
-      toast.success(`Equipe ${e.nome} criada (código Simova ${e.codigo_simova})`);
-      setNova(null); setSel(new Set()); setErro(null); atualizar(); qc.invalidateQueries({ queryKey: ['equipes-config'] });
-    } catch (e) { setErro(e); }
   };
   const mover = async (equipeId: number | null) => {
     const nomeEq = equipes.data?.find((e) => e.id === equipeId)?.nome;
@@ -226,7 +209,7 @@ export default function EfetivoPage() {
         titulo="Quem está na obra e em que equipe?"
         subtitulo={`${filtrados.length} de ${todos.length} pessoas${sel.size ? ` · ${sel.size} selecionada(s)` : ''}`}
         acoes={planejar && <div className="flex flex-wrap items-end gap-2">
-          <Botao disabled={!sel.size} onClick={() => setNova({ nome: '', encarregado_id: '', turno: 'Diurno', jornada_horas: '9', responsavel: '', disciplina: '', manual: false })}><Plus size={16} /> Criar equipe com selecionados</Botao>
+          <Botao disabled={!sel.size} onClick={() => setCriando(true)}><Plus size={16} /> Criar equipe com selecionados</Botao>
           <Selecao rotulo="Mover para" value={destino} onChange={(e) => setDestino(e.target.value)} className="w-[230px]">
             <option value="">Escolha a equipe…</option>
             {equipes.data?.filter((e) => e.ativo).map((e) => <option key={e.id} value={e.id}>{e.codigo_simova ? `${e.codigo_simova} · ` : ''}{e.nome}</option>)}
@@ -235,36 +218,6 @@ export default function EfetivoPage() {
           <Botao variante="perigo" disabled={!sel.size} onClick={() => mover(null)}><UserMinus size={16} /> Tirar da equipe</Botao>
         </div>}
       >
-        {nova && (
-          <div className="grid gap-3 rounded-m-lg border border-m-accent/40 bg-m-accent-subtle/40 p-4 md:grid-cols-5">
-            {padraoNome && configNome.data ? (
-              <div>
-                <Campo rotulo="Disciplina" required list="disciplinas-efetivo" placeholder="FORMA, CONCRETO…" value={nova.disciplina} onChange={(e) => setNova({ ...nova, disciplina: e.target.value })} />
-                <datalist id="disciplinas-efetivo">{configNome.data.disciplinas.map((d) => <option key={d} value={d} />)}</datalist>
-                <p className="mt-1 text-[12px] text-m-text-secondary">Nome: <b className="text-m-text-primary">{nomeEquipe(configNome.data.modelo_nome, configNome.data.proximo_numero, nova.disciplina || '…', configNome.data.digitos)}</b>
-                  <button type="button" className="ml-1.5 font-semibold text-m-accent underline" onClick={() => setNova({ ...nova, manual: true })}>digitar</button></p>
-              </div>
-            ) : (
-              <Campo rotulo="Nome da equipe" required placeholder="EQUIPE.22_CONCRETO" value={nova.nome} onChange={(e) => setNova({ ...nova, nome: e.target.value })} />
-            )}
-            <Selecao rotulo="Encarregado" required value={nova.encarregado_id} onChange={(e) => setNova({ ...nova, encarregado_id: e.target.value })}>
-              <option value="">Escolha entre os selecionados…</option>
-              {selecionados.map((c) => <option key={c.id} value={c.id}>{c.nome} · {c.funcao ?? ''}</option>)}
-            </Selecao>
-            <Selecao rotulo="Turno" value={nova.turno} onChange={(e) => setNova({ ...nova, turno: e.target.value })}>
-              {['Diurno', 'Noturno', 'Administrativo', 'Turno A', 'Turno B', 'Turno C'].map((t) => <option key={t}>{t}</option>)}
-            </Selecao>
-            <Campo rotulo="Jornada (h/dia)" type="number" step="0.25" value={nova.jornada_horas} onChange={(e) => setNova({ ...nova, jornada_horas: e.target.value })} />
-            <Campo rotulo="Responsável" value={nova.responsavel} onChange={(e) => setNova({ ...nova, responsavel: e.target.value })} />
-            <div className="flex items-center gap-2 md:col-span-5">
-              <Botao disabled={(padraoNome ? (configNome.data?.modelo_nome.includes('{disciplina}') && !nova.disciplina.trim()) : !nova.nome.trim()) || !nova.encarregado_id} onClick={criarEquipe}>Criar equipe com {sel.size} pessoa(s)</Botao>
-              <Botao variante="secundario" onClick={() => setNova(null)}>Cancelar</Botao>
-              <span className="text-[12px] text-m-text-muted">O código Simova é o próximo livre; quem estiver em outra equipe muda para esta.</span>
-              {selecionados.some((c) => !c.cracha) && <span className="text-[12px] font-semibold text-m-warning">Sem crachá (defina antes ou tire da seleção): {selecionados.filter((c) => !c.cracha).map((c) => c.nome).join(', ')}</span>}
-              <Erro erro={erro} />
-            </div>
-          </div>
-        )}
         <div className="flex flex-wrap items-center gap-2">
           {SITUACOES.map((s) => (
             <Chip key={s.v} ativo={fSit.has(s.v)} onClick={() => setFSit((x) => { const n = new Set(x); if (n.has(s.v)) n.delete(s.v); else n.add(s.v); return n; })}>
@@ -333,7 +286,30 @@ export default function EfetivoPage() {
         </div>
       </Painel>
 
+      {/* spec 166: com gente selecionada, as ações ficam presas embaixo — cria a equipe sem sair da lista */}
+      {planejar && sel.size > 0 && (
+        <div className="sticky bottom-3 z-30 flex flex-wrap items-center gap-2 rounded-m-lg border border-m-accent/40 bg-m-surface-card px-4 py-2.5 shadow-lg">
+          <span className="text-[13px] font-semibold text-m-text-primary"><Users size={16} className="mr-1 inline" strokeWidth={1.75} />{sel.size} selecionada(s)</span>
+          <Botao onClick={() => setCriando(true)}><Plus size={16} /> Criar equipe</Botao>
+          <select aria-label="Mover para a equipe" value={destino} onChange={(e) => setDestino(e.target.value)}
+            className="h-9 max-w-[230px] rounded-full border border-m-stroke-subtle bg-m-surface-field px-3 text-[13px]">
+            <option value="">Mover para…</option>
+            {equipes.data?.filter((e) => e.ativo).map((e) => <option key={e.id} value={e.id}>{e.codigo_simova ? `${e.codigo_simova} · ` : ''}{e.nome}</option>)}
+          </select>
+          <Botao variante="secundario" disabled={!destino} onClick={() => mover(Number(destino))}><ArrowRightLeft size={16} /> Mover</Botao>
+          <Botao variante="perigo" onClick={() => mover(null)}><UserMinus size={16} /> Tirar da equipe</Botao>
+          <button type="button" className="ml-auto text-[12.5px] font-semibold text-m-text-secondary underline" onClick={() => setSel(new Set())}>Limpar seleção</button>
+        </div>
+      )}
+
       </>}
+      {criando && (
+        <NovaEquipeEfetivo selecionados={selecionados} efetivo={todos} onFechar={() => setCriando(false)}
+          onCriada={() => {
+            setCriando(false); setSel(new Set()); atualizar();
+            qc.invalidateQueries({ queryKey: ['equipes-config'] }); qc.invalidateQueries({ queryKey: [...k.efetivo, 'setores'] });
+          }} />
+      )}
       {ficha && <FichaColaborador id={ficha === 'novo' ? null : ficha} onFechar={() => setFicha(null)} onCriado={(id) => setFicha(id)} />}
     </>
   );

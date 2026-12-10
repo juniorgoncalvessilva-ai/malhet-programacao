@@ -56,6 +56,9 @@ gargalo · base PRAZO/CAPACIDADE · emitir.
   estar em várias), tudo por `equipes/application/alocacao.py::Alocador` com movimento `EQUIPE` (`de_equipe_id`/`para_equipe_id`);
   aba Movimentações (`GET /equipes/movimentacoes`). Nome padrão `equipe_config` (`EQUIPE.{n}_{disciplina}`, número automático,
   `disciplina_padrao`, aba Configuração). Spec 107.
+  Criar equipe na tela do Efetivo (spec 166): barra presa embaixo com os selecionados + card `Efetivo/NovaEquipeEfetivo.tsx`
+  (nome padrão, encarregado, engenheiro/responsável, supervisor, setor/disciplina; `POST /efetivo/equipes` com
+  `responsavel_id|supervisor_id|setor_id|subsetor_id`, `_lugar_no_organograma`).
   Número da pessoa normalizado (spec 151): `efetivo/infra/gateway.py::codigo_normal` + `PorCodigo` — `pessoas_por_cracha`/
   `funcoes_por_cracha` acham pelo crachá exato e, sem ele, pelo crachá ou matrícula normalizados ("099800" = "99800"), se de uma
   pessoa só; `LocalizadorEfetivo`, lista do efetivo e presença também. Tela da equipe mostra "sem de-para" (link) e oferece gravar no de-para.
@@ -287,6 +290,8 @@ gargalo · base PRAZO/CAPACIDADE · emitir.
   leitura mais cedo (`presenca_leitura.valida`, `validas`), `GET /presenca/hoje` avisa "já registrado por outro celular". Spec 069.
   Presença do dia em abas Equipes (agrupadas por setor, cartões compactos; atividades só com `?atividades=true`) | Indicadores
   (`GET /presenca/indicadores`, `presenca/domain/indicadores.py`, `PresencaIndicadores.tsx`: taxa, absenteísmo, chegada, meio). Spec 071.
+  Função em Presença do dia › Equipes (spec 166): filtro Função (recalcula a equipe) e vista "Por função" (`PorFuncao`:
+  função → equipes com presentes/faltas/emprestados/sem apontamento e os nomes).
 - Auditorias por modelo (`auditorias/`: `auditoria_modelo` com tipos/registros/campos, Segurança padrão; `auditoria_registro`
   com VER E AGIR — SIM pede foto do depois, NÃO abre ação 5W2H; texto do WhatsApp `texto_envio`) e plano de ação 5W2H
   (`acoes/`: `acao_5w2h`, eventos andamento/concluir com evidência/verificar eficácia/cancelar, `candidatas` e `de-origem`
