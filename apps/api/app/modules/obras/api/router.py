@@ -9,6 +9,7 @@ from app.core.auth import UsuarioAtual, resolver_contexto, superadmin, usuario_a
 from app.core.db import get_session
 from app.modules.obras.application.acessos import ConcederIn, conceder_acesso, criar_obra
 from app.modules.obras.domain import modulos as mods
+from app.modules.obras.domain import setores as sets
 from app.modules.obras.domain.obra import DadosObra, PapelObra
 from app.modules.obras.infra.contas_authkit import ContasAuthKit
 from app.modules.obras.infra.models import AcessoObraModel, ObraModel
@@ -24,6 +25,7 @@ class ObraIn(BaseModel):
     cliente: str | None = None
     ativa: bool = True
     modulos_desligados: list[str] | None = None  # None = não muda
+    setores: list[str] | None = None  # spec 167: None = não muda; a lista inteira = todos
 
 
 class ObraOut(BaseModel):
@@ -36,11 +38,17 @@ class ObraOut(BaseModel):
     ativa: bool
     criado_em: datetime
     modulos_desligados: list[str] = []
+    setores: list[str] = []  # spec 167: contratados (todos quando a obra não restringe)
 
     @field_validator("modulos_desligados", mode="before")
     @classmethod
     def _lista(cls, v):
         return v or []
+
+    @field_validator("setores", mode="before")
+    @classmethod
+    def _setores(cls, v):
+        return sets.contratados(v)
 
 
 class MinhaObraOut(ObraOut):
@@ -96,12 +104,12 @@ def minhas(s: Session = Depends(get_session), u: UsuarioAtual = Depends(usuario_
     if u.superadmin:
         obras = s.scalars(select(ObraModel).where(ObraModel.ativa.is_(True)).order_by(ObraModel.codigo))
         return [MinhaObraOut(**ObraOut.model_validate(o).model_dump(), papel=PapelObra.ADMIN, cor=cores.get(o.id),
-                             telas_desligadas=mods.telas_desligadas(o.modulos_desligados)) for o in obras]
+                             telas_desligadas=sets.telas_desligadas(o.setores, o.modulos_desligados)) for o in obras]
     q = (select(ObraModel, AcessoObraModel.papel, AcessoObraModel.paginas, AcessoObraModel.paginas_mobile)
          .join(AcessoObraModel, AcessoObraModel.obra_id == ObraModel.id)
          .where(AcessoObraModel.usuario_id == u.id, ObraModel.ativa.is_(True)).order_by(ObraModel.codigo))
     return [MinhaObraOut(**ObraOut.model_validate(o).model_dump(), papel=PapelObra(p), paginas=pg or None, paginas_mobile=pm or None,
-                         cor=cores.get(o.id), telas_desligadas=mods.telas_desligadas(o.modulos_desligados))
+                         cor=cores.get(o.id), telas_desligadas=sets.telas_desligadas(o.setores, o.modulos_desligados))
             for o, p, pg, pm in s.execute(q)]
 
 
@@ -135,6 +143,8 @@ def editar(obra_id: int, d: ObraIn, s: Session = Depends(get_session), _: Usuari
     o.codigo, o.nome, o.contrato, o.cliente, o.ativa = d.codigo.strip().upper(), d.nome.strip(), d.contrato, d.cliente, d.ativa
     if d.modulos_desligados is not None:
         o.modulos_desligados = mods.validar(d.modulos_desligados) or None
+    if d.setores is not None:
+        o.setores = sets.validar_setores(d.setores)
     s.flush()
     return o
 
@@ -142,7 +152,18 @@ def editar(obra_id: int, d: ObraIn, s: Session = Depends(get_session), _: Usuari
 @router.get("/admin/modulos")
 def modulos(_: UsuarioAtual = Depends(superadmin)):
     """Módulos que se ligam e desligam por obra (spec 125)."""
-    return [{"chave": m.chave, "nome": m.nome, "descricao": m.descricao, "telas": [*m.web, *m.celular]} for m in mods.MODULOS.values()]
+    return [{"chave": m.chave, "nome": m.nome, "descricao": m.descricao, "telas": [*m.web, *m.celular], "setor": m.setor}
+            for m in mods.MODULOS.values()]
+
+
+@router.get("/admin/setores")
+def setores(_: UsuarioAtual = Depends(superadmin)):
+    """Setores vendáveis (spec 167): telas, módulos opcionais, dependências e pacotes prontos."""
+    return {"setores": [{"chave": x.chave, "nome": x.nome, "descricao": x.descricao, "telas": [*x.web, *x.celular],
+                         "modulos": list(x.modulos), "depende_de": list(x.depende_de), "portais": list(x.portais)}
+                        for x in sets.SETORES.values()],
+            "pacotes": {k: list(v) for k, v in sets.PACOTES.items()},
+            "base": [*sets.BASE_WEB, *sets.BASE_CELULAR]}
 
 
 @router.get("/admin/usuarios")

@@ -139,6 +139,34 @@ def pode_apontar(s: Session, c: ColaboradorModel, acesso: LiderAcessoModel | Non
     return bool(acesso and acesso.perfil == "apontador" and acesso.cadastrado) or funcao_de_apontador(c.funcao, funcoes_apontador(s, c.obra_id))
 
 
+_NOME_PORTAL = {"lider": "o endereço do encarregado", "apontador": "o endereço do apontador", "colaborador": "o emociograma"}
+
+
+def _obras_com_o_portal(s: Session, perfil: str) -> set[int]:
+    from app.modules.obras.domain import setores as sets
+    from app.modules.obras.infra.models import ObraModel
+
+    setor = sets.setor_do_portal(perfil)
+    return {o.id for o in s.scalars(select(ObraModel)) if setor is None or sets.contratado(o.setores, setor.chave)}
+
+
+def _so_obras_com_o_portal(s: Session, candidatos: list[ColaboradorModel], perfil: str) -> list[ColaboradorModel]:
+    """Spec 167: o portal é do setor (encarregado e apontador = Campo e produção; emociograma = SSMA). Obra que não
+    contratou o setor não entra por ele; se nenhuma das obras da matrícula contratou, diz isso em vez de "não encontrada"."""
+    from app.modules.obras.domain import setores as sets
+    from app.modules.obras.infra.models import ObraModel
+
+    setor = sets.setor_do_portal(perfil)
+    if setor is None or not candidatos:
+        return candidatos
+    obras = {o.id: o.setores for o in s.scalars(select(ObraModel).where(ObraModel.id.in_({c.obra_id for c in candidatos})))}
+    ficam = [c for c in candidatos if sets.contratado(obras.get(c.obra_id), setor.chave)]
+    if not ficam:
+        raise DomainError(f"esta obra não usa {_NOME_PORTAL.get(perfil, 'este portal')} (o setor {setor.nome} não está "
+                          "contratado). Fale com o Planejamento.", "matricula")
+    return ficam
+
+
 def entrar(s: Session, matricula: str, senha: str, aparelho: str, obra_id: int | None = None,
            obras: list[int] | None = None, perfil: str = "lider") -> dict:
     """Endereço dos encarregados (specs 115, 117 e 118): a obra vem da matrícula (ou do endereço). Matrícula em mais de
@@ -159,6 +187,7 @@ def entrar(s: Session, matricula: str, senha: str, aparelho: str, obra_id: int |
     # uma pessoa por obra (a mesma matrícula de outra empresa terceira não duplica a tentativa)
     vistos: set[int] = set()
     candidatos = [c for c in candidatos if not (c.obra_id in vistos or vistos.add(c.obra_id))]
+    candidatos = _so_obras_com_o_portal(s, candidatos, perfil)
     lideres, nao_lider, bloqueado = [], [], False
     for c in candidatos:
         acesso = s.scalar(select(LiderAcessoModel).where(LiderAcessoModel.obra_id == c.obra_id, LiderAcessoModel.colaborador_id == c.id))
@@ -181,7 +210,9 @@ def entrar(s: Session, matricula: str, senha: str, aparelho: str, obra_id: int |
         else:
             nao_lider.append(c)
     if perfil == "lider" and (senha or "").strip() == SENHA_INICIAL:  # encarregado fora do efetivo: entra no 1º acesso
-        lideres += [(c, None) for c in _encarregado_fora_do_efetivo(s, cod, permitidas, {c.obra_id for c in todos})]
+        com_campo = _obras_com_o_portal(s, perfil)  # spec 167: não cria cadastro pendente em obra sem o portal
+        onde = com_campo if permitidas is None else permitidas & com_campo
+        lideres += [(c, None) for c in _encarregado_fora_do_efetivo(s, cod, onde, {c.obra_id for c in todos})]
     validos = []
     for c, acesso in lideres:
         if not _senha_confere(acesso, senha):

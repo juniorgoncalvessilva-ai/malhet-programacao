@@ -50,7 +50,8 @@ def test_super_admin_desliga_e_religa(client):
     r = client.put(f"/api/admin/obras/{obra['id']}", json={**corpo, "modulos_desligados": ["documentos", "ssma"]})
     assert r.status_code == 200 and r.json()["modulos_desligados"] == ["documentos", "ssma"]
     o = next(x for x in client.get("/api/obras/minhas").json() if x["id"] == obra["id"])
-    assert {"/app/documentos", "/m/documentos", "/app/ssma", "/app/lgpd"} <= set(o["telas_desligadas"])
+    assert {"/app/documentos", "/m/documentos", "/app/ssma"} <= set(o["telas_desligadas"])
+    assert "/app/lgpd" not in o["telas_desligadas"]  # spec 167: a LGPD é da base, não desliga com o SSMA
     # editar sem mandar a lista não mexe nos módulos; lista inválida não passa; lista vazia religa
     assert client.put(f"/api/admin/obras/{obra['id']}", json=corpo).json()["modulos_desligados"] == ["documentos", "ssma"]
     assert client.put(f"/api/admin/obras/{obra['id']}", json={**corpo, "modulos_desligados": ["x"]}).status_code == 422

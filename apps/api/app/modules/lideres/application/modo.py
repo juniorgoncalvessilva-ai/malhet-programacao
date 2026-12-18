@@ -35,8 +35,15 @@ def _avaliar(s: Session, obra_id: int, usuario_id: str, papel: str) -> dict:
     c = _pessoa(s, obra_id, cracha) if cracha else None
     acesso = s.scalar(select(LiderAcessoModel).where(LiderAcessoModel.obra_id == obra_id, LiderAcessoModel.colaborador_id == c.id)) if c else None
     out: dict = {"cracha": cracha, "pessoa": {"nome": c.nome, "matricula": c.matricula, "funcao": c.funcao} if c else None, "modos": {}}
+    from app.modules.obras.domain import setores as sets
+    from app.modules.obras.infra.models import ObraModel
+
+    obra = s.get(ObraModel, obra_id)
     for perfil in PERFIS:
-        if not cracha:
+        setor = sets.setor_do_portal(perfil)
+        if setor is not None and not sets.contratado(obra.setores if obra else None, setor.chave):  # spec 167
+            motivo = f"esta obra não contratou o setor {setor.nome}"
+        elif not cracha:
             motivo = SEM_CRACHA
         elif c is None:
             motivo = f"o crachá {cracha} da sua conta não foi encontrado no efetivo desta obra: confira em Acessos e usuários"

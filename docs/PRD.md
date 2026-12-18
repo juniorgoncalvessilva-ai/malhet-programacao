@@ -22,6 +22,10 @@ Dentro (v0.1): itens 3 acima; motor de cálculo portado (índices, calendário, 
 Próximas specs: MONTAR completo (PRAZO/CAPACIDADE, predecessoras, distribuição por dia), EFETIVO × VALIDAÇÃO,
 emissão (foto imutável) e realizado (retorno do Simova), físico-financeiro e indicadores.
 Fora: edição do cronograma P6, orçamento/PQ (somente leitura), apontamento de campo (é do Simova).
+Setores vendáveis (spec 167): a obra contrata Planejamento, Campo e produção, Pessoas, Engenharia, SSMA e Medição
+(pacote Essencial = Planejamento + Campo); a base (cadastros, efetivo, equipes, frentes, acessos, LGPD) está sempre
+ligada. A spec 167 também lista a paridade com o Simova: o apontamento de campo passa a ser do Malhet e a FT do
+Simova vira exportação opcional (parte 2 da spec, em andamento).
 
 ## 5. Critérios de sucesso
 - FT exportada importa no Simova sem ajuste manual.

@@ -33,8 +33,8 @@ Malhet passa a ser o sistema de apontamento; a FT do Simova vira **exportação 
 ### 1.2 Setores e telas
 | Setor (chave) | Telas web | Celular / portal | Módulos opcionais dentro |
 | --- | --- | --- | --- |
-| **Planejamento** (`planejamento`) | `/app/cronograma`, `/app/wbs`, `/app/catalogo`, `/app/programacoes`, `/app/pto`, `/app/lookahead`, `/app/indicadores` (PPC), `/app/plano`, `/app/restricoes` | `/m/restricoes` | `plano` (90 dias + 6WLA) |
-| **Campo e produção** (`campo`) | `/app/vigente`*, `/app/desvios`, `/app/resumo-dia`, `/app/fotos`, `/app/equipamentos`, `/app/presenca`, `/app/efetivo/identificacao`, `/app/lideres` | `/m/lancar`, `/m/fotos`, `/m/ocorrencias`, `/m/resumo`, `/m/pendencias`, `/m/presenca`, `/m/indicadores`; portais `/encarregado`, `/apontador` | `presenca` (crachá/rosto) |
+| **Planejamento** (`planejamento`) | `/app/cronograma`, `/app/wbs`, `/app/catalogo`, `/app/programacoes`, `/app/pto`, `/app/lookahead`, `/app/indicadores` (PPC), `/app/plano`, `/app/restricoes`, `/app/vigente`* | `/m/vigente`, `/m/restricoes` | `plano` (90 dias + 6WLA) |
+| **Campo e produção** (`campo`) | `/app/desvios`, `/app/resumo-dia`, `/app/fotos`, `/app/equipamentos`, `/app/presenca`, `/app/efetivo/identificacao`, `/app/lideres` | `/m/lancar`, `/m/fotos`, `/m/ocorrencias`, `/m/resumo`, `/m/pendencias`, `/m/presenca`, `/m/indicadores`; portais `/encarregado`, `/apontador` | `presenca` (crachá/rosto) |
 | **Pessoas** (`pessoas`) | `/app/efetivo/organograma`, `/app/efetivo/mobilizacao`, `/app/ssma/cadastros` (ASO e treinamentos) | — | `mobilizacao` (vagas e funil) |
 | **Engenharia** (`engenharia`) | `/app/documentos`, `/app/takeoff` | `/m/documentos`, aba Projetos do `/encarregado` | `documentos` |
 | **SSMA** (`ssma`) | `/app/ssma`, `/app/preventivos`, `/app/emociograma`, `/app/auditorias`, `/app/acoes` | `/m/preventivos`, `/m/auditorias`, `/m/acoes`, portal `/emociograma` | `ssma`, `auditorias` |
@@ -62,16 +62,41 @@ Tela que estiver em `TELAS_WEB`/`MENU_MOBILE` e não aparecer acima nem na base 
   integrações; só a navegação some.
 
 ### Tarefas — setores
-- [ ] `obras/domain/setores.py`: `Setor` (frozen: chave, nome, descrição, web, celular, portais, modulos, depende_de),
+- [x] `obras/domain/setores.py`: `Setor` (frozen: chave, nome, descrição, web, celular, portais, modulos, depende_de),
       `SETORES`, `BASE`, `validar_setores` (dependências), `telas_desligadas(setores, modulos_desligados)`.
-- [ ] `obras/domain/modulos.py`: cada `Modulo` ganha `setor`; LGPD sai do módulo `ssma` (vai para a base);
+  > 2026-12-18 — `SETORES`, `BASE_WEB`/`BASE_CELULAR`, `PACOTES` (essencial, completa), `contratados` (None = todos),
+  `validar_setores` (devolve None quando são todos), `telas_desligadas` (setor fora + módulo desligado de setor contratado),
+  `setor_do_portal`. **Desvio:** `/app/vigente` e `/m/vigente` ficaram no Planejamento (Campo depende dele, então a regra
+  "Planejamento ou Campo" é a mesma coisa).
+- [x] `obras/domain/modulos.py`: cada `Modulo` ganha `setor`; LGPD sai do módulo `ssma` (vai para a base);
       ASO e treinamentos (`/app/ssma/cadastros`) passam a Pessoas.
-- [ ] Migração: `obra.setores` (JSONB, nullable; `None` = todos). Skill `db-migracao`.
-- [ ] Rotas `GET /admin/setores`, `PUT /admin/obras/{id}/setores`; `MinhaObra.setores`.
-- [ ] Portais recusam perfil sem o setor (`lideres/application/…::entrar`, `emociograma/application/portal.py`).
-- [ ] Tela Obras e usuários: setores + módulos + atalhos de pacote (`ui-malhet`), confirmação ao descontratar
+  > 2026-12-18 — `Modulo.setor`; `/app/lgpd` e `/m/lgpd` são base. **Desvio:** `/app/ssma/cadastros` ficou no SSMA — a mesma
+  tela tem as listas de SSMA da programação (técnico, RAC, PTS…) junto com ASO/treinamentos; separar as abas fica para
+  quando alguém comprar Pessoas sem SSMA. Pessoas = organograma + mobilização e vagas.
+  `/app/efetivo/setores` e `/app/efetivo/funcoes` são base (a capacidade do Planejamento usa o de-para).
+- [x] Migração: `obra.setores` (JSONB, nullable; `None` = todos). Skill `db-migracao`.
+  > 2026-12-18 — `0078_obra_setores`.
+- [x] Rotas `GET /admin/setores`, `PUT /admin/obras/{id}/setores`; `MinhaObra.setores`.
+  > 2026-12-18 — `GET /admin/setores` (setores, pacotes, base). **Desvio:** em vez de rota própria, `setores` entra no
+  `PUT /admin/obras/{id}` (como `modulos_desligados`; ausente = não muda). `ObraOut.setores` sempre traz a lista
+  contratada; `/admin/modulos` traz o `setor` de cada módulo.
+- [x] Portais recusam perfil sem o setor (`lideres/application/…::entrar`, `emociograma/application/portal.py`).
+  > 2026-12-18 — `lideres/application/portal.py::_so_obras_com_o_portal` (encarregado/apontador = Campo, colaborador do
+  emociograma = SSMA, todos pelo `/portal/entrar`): "esta obra não usa o endereço do encarregado (o setor Campo e produção
+  não está contratado)". Encarregado fora do efetivo não vira cadastro pendente em obra sem Campo. Modo pela conta
+  (`lideres/application/modo.py`, spec 163) mostra o motivo "esta obra não contratou o setor …".
+- [x] Tela Obras e usuários: setores + módulos + atalhos de pacote (`ui-malhet`), confirmação ao descontratar
       (`useConfirmar`: "as telas somem, os dados ficam").
-- [ ] Atualizar CLAUDE.md (bloco "Menu pelo ciclo da obra (spec 125)") e `docs/PRD.md` (escopo).
+  > 2026-12-18 — `components/Obra/SetoresObra.tsx` (chips Essencial | Obra completa, setor com os opcionais embaixo;
+  ligar puxa a dependência, desligar leva quem depende — `alternarSetor`), "Pacote: …" na lista (`rotuloSetores`),
+  `useConfirmar` ao descontratar em `AdminObras`.
+- [x] Atualizar CLAUDE.md (bloco "Menu pelo ciclo da obra (spec 125)") e `docs/PRD.md` (escopo).
+  > 2026-12-18 — CLAUDE.md com a regra dos setores; PRD com o escopo de setores (a parte do Simova fica para a parte 2).
+
+Evidência da parte 1 (2026-12-18): `tests/test_setores_obra.py` (7 testes: toda tela web/celular com um dono,
+módulo dentro do setor, dependências, telas desligadas, super admin contrata, portal só com o setor) e
+`test_modulos_obra.py` ajustado (LGPD não desliga com o SSMA). pytest 292 passed / 10 skipped; `tsc --noEmit` limpo;
+`npm run build` ok; `alembic upgrade head` → `downgrade -1` → `upgrade head` ok num banco vazio.
 
 ## 2. Paridade com o Simova
 

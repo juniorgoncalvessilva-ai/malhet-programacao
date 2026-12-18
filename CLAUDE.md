@@ -406,6 +406,12 @@ gargalo · base PRAZO/CAPACIDADE · emitir.
   documentos, plano, auditorias, ssma, presenca, mobilizacao, aderencia; `obra.modulos_desligados`, super admin em Obras e
   usuários, `GET /admin/modulos`): `MinhaObra.telas_desligadas` some do computador e do celular (`podeVer`/`podeVerMobile`) e do
   editor de menus; os dados ficam. Não é trava da API — é contrato.
+  Setores vendáveis (spec 167, `obras/domain/setores.py`): Planejamento · Campo e produção · Pessoas · Engenharia · SSMA ·
+  Medição (`obra.setores`, None = todos; `validar_setores`: Campo e Medição precisam de Planejamento; `PACOTES` essencial/
+  completa); módulo da spec 125 é opcional dentro de um setor (`Modulo.setor`); `setores.telas_desligadas` soma setor fora +
+  módulo desligado. Base sempre ligada (`BASE_WEB`/`BASE_CELULAR`: acessos, cadastros, efetivo, equipes, frentes, LGPD).
+  Portal do encarregado/apontador só com Campo, emociograma só com SSMA (`_so_obras_com_o_portal`). Tela nova = url no
+  setor certo ou na base (`test_setores_obra.py` confere). Preço não entra no código.
 - Menu do computador por perfil (spec 090): `menu_web_perfil` (admin da obra) → `PADRAO_WEB` (`perfil/domain/menu_web.py`,
   `TELAS_WEB` = url → exigência do papel); fora do menu do perfil a tela não aparece e o endereço volta à vigente
   (`useObra().menuWeb` em `podeVer`). Barra lateral nos grupos da spec 125, ordenada pelo perfil (`menuDoPerfil`). Tela nova no menu = url em `menu.ts` **e**
