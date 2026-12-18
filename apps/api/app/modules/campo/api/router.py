@@ -3,10 +3,11 @@ trás. O lançamento usa as rotas de sempre (valores da linha e desvios); aqui s
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.auth import ContextoObra, ler
+from app.core.auth import ContextoObra, ler, programar
 from app.core.db import get_session
 from app.shared.tempo import hoje_local
 from app.modules.equipes.infra.models import EquipeModel
@@ -92,3 +93,44 @@ def resumo_dia(data: date | None = None, qtd: bool = True, s: Session = Depends(
     r = montar(s, c, data or hoje_local())
     t = textos(r, qtd)
     return {**r, "textos": t, "texto": juntar(t, SECOES)}
+
+
+# ---- HH apontado por pessoa × atividade (spec 167, paridade com o Simova) ------------------------------------------
+class ItemHh(BaseModel):
+    colaborador_id: int
+    linha_id: int
+    horas: float
+
+
+class ApontarHhIn(BaseModel):
+    equipe_id: int
+    data: date
+    itens: list[ItemHh]
+
+
+@router.get("/hh-apontado/equipes")
+def hh_equipes(data: date | None = None, s: Session = Depends(get_session), c: ContextoObra = Depends(ler)):
+    from app.modules.campo.application import hh_apontado as hh
+
+    return hh.equipes_do_dia(s, c.obra_id, data or hoje_local())
+
+
+@router.get("/hh-apontado")
+def hh_dia(equipe_id: int, data: date | None = None, s: Session = Depends(get_session), c: ContextoObra = Depends(ler)):
+    from app.modules.campo.application import hh_apontado as hh
+
+    return hh.dia_da_equipe(s, c.obra_id, equipe_id, data or hoje_local())
+
+
+@router.put("/hh-apontado")
+def hh_salvar(d: ApontarHhIn, s: Session = Depends(get_session), c: ContextoObra = Depends(programar)):
+    from app.modules.campo.application import hh_apontado as hh
+
+    return hh.salvar(s, c.obra_id, d.equipe_id, d.data, [x.model_dump() for x in d.itens], c.usuario.email or c.usuario.id)
+
+
+@router.get("/hh-apontado/indice")
+def hh_indice(programacao_id: int, s: Session = Depends(get_session), c: ContextoObra = Depends(ler)):
+    from app.modules.campo.application import hh_apontado as hh
+
+    return hh.indice(s, c.obra_id, programacao_id)

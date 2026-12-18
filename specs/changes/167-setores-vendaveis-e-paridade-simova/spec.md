@@ -124,11 +124,26 @@ obras; o que não está confirmado com as 2 obras pagantes está marcado **[A VA
 | 15 | Histórico importado do Simova | Importar FT e cadastros | **Parcial** | Importar apontamentos antigos (produção e HH) para não perder a série (2.2-f) |
 
 ### 2.2 Lacunas (tarefas)
-- [ ] **(a) HH apontado por pessoa × atividade** (`campo/` + `presenca/`): no fechamento do dia o encarregado/apontador
+- [x] **(a) HH apontado por pessoa × atividade** (`campo/` + `presenca/`): no fechamento do dia o encarregado/apontador
       distribui as horas de cada presente entre as linhas da equipe (padrão: dividido igual pelas linhas lançadas;
       ajuste por pessoa). Tabela `hh_apontado` (obra_id, data, colaborador_id, linha_id, horas, origem). Domínio:
       soma ≤ jornada + extra configurável; sem presença não aponta. KPI: HH apontado × HH da CPU (índice real) com
       memória (`Calculado`). É o que dá índice real por função — hoje só existe HH "teórico".
+  > 2026-12-18 — `campo/domain/hh_apontado.py` (`Apontamento`, `sugerir`, `conferir`, `indice_real` com memória;
+  `EXTRA_MAX_H` = 2 h, o limite da hora extra diária — fixo por ora, vira configuração quando uma obra pedir),
+  `campo/application/hh_apontado.py` (dia da equipe = presentes do dia com empréstimos — cedido sai, recebido entra —
+  × linhas da programação emitida da equipe com previsto ou realizado no dia; grava substituindo o dia da equipe; soma
+  o que a pessoa já tem em outra equipe no mesmo dia; `origem` sugestao|ajuste), tabela `hh_apontado` (0079),
+  rotas `GET /campo/hh-apontado/equipes|/campo/hh-apontado|/campo/hh-apontado/indice` e `PUT /campo/hh-apontado`
+  (encarregado para cima). Tela `/app/hh-apontado` (Executar; cartão por pessoa, "Dividir por igual", totais com
+  `Calculado`, quadro "HH/un real × CPU") e `/m/hh-apontado` (compacto), as duas no setor Campo.
+  **Desvio:** a sugestão divide pelas linhas do dia, não só pelas "lançadas" (a equipe pode apontar horas antes de
+  lançar a quantidade). **Pendente:** aba no portal do apontador/encarregado (rotas `/portal/*` com o token) e índice
+  real por função (precisa do de-para função → recurso da CPU por pessoa).
+- [ ] **(a2) HH apontado no portal** do apontador/encarregado (aba no `/apontador` e `/encarregado`, rotas `/portal/*`) e
+      índice real por função.
+  > 2026-12-18 — evidência da (a): `tests/test_hh_apontado.py` (5 testes); pytest 297 passed / 10 skipped; tsc limpo;
+  build ok; `alembic upgrade → downgrade -1 → upgrade` ok num banco vazio.
 - [ ] **(b) Horas paradas** com causa (mesma lista de causas do desvio), por equipe ou pessoa, ligadas à linha;
       entram no Pareto como horas, não só ocorrências.
 - [ ] **(c) Equipamentos**: horímetro/odômetro inicial e final no apontamento do dia (horas = diferença, com memória),

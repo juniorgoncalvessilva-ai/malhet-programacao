@@ -32,9 +32,9 @@ SETORES: dict[str, Setor] = {s.chave: s for s in (
           ("/m/vigente", "/m/restricoes")),
     Setor("campo", "Campo e produção", "Apontamento da produção, ocorrências, fotos, resumo do dia, presença, equipamentos e "
           "os portais do encarregado e do apontador",
-          ("/app/desvios", "/app/resumo-dia", "/app/fotos", "/app/equipamentos", "/app/presenca",
+          ("/app/desvios", "/app/resumo-dia", "/app/fotos", "/app/hh-apontado", "/app/equipamentos", "/app/presenca",
            "/app/efetivo/identificacao", "/app/lideres"),
-          ("/m/lancar", "/m/fotos", "/m/ocorrencias", "/m/resumo", "/m/pendencias", "/m/presenca", "/m/indicadores"),
+          ("/m/lancar", "/m/fotos", "/m/hh-apontado", "/m/ocorrencias", "/m/resumo", "/m/pendencias", "/m/presenca", "/m/indicadores"),
           portais=("lider", "apontador"), depende_de=("planejamento",)),
     Setor("pessoas", "Pessoas", "Organograma, mobilização e vagas",
           ("/app/efetivo/organograma", "/app/efetivo/mobilizacao")),

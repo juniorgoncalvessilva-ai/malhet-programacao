@@ -1,7 +1,7 @@
 """Fotos de campo: prova da frente presa a um desvio, a uma restrição ou à linha da programação num dia."""
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, ForeignKey, Index, Integer, LargeBinary, String, func
+from sqlalchemy import Date, DateTime, Float, ForeignKey, Index, Integer, LargeBinary, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, deferred, mapped_column
 
 from app.core.db import Base
@@ -39,3 +39,20 @@ class RegistroAtividadeModel(Base):
     descricao: Mapped[str] = mapped_column(String(500))  # o que foi feito, nas palavras de quem registrou
     criado_por: Mapped[str] = mapped_column(String(80))
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class HhApontadoModel(Base):
+    """Horas de uma pessoa numa atividade (linha da programação) num dia (spec 167 — HH apontado, paridade Simova)."""
+    __tablename__ = "hh_apontado"
+    __table_args__ = (UniqueConstraint("obra_id", "data", "colaborador_id", "linha_id", name="uq_hh_apontado"),
+                      Index("ix_hh_apontado_dia", "obra_id", "data"))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    obra_id: Mapped[int] = mapped_column(ForeignKey("obra.id", ondelete="CASCADE"), index=True)
+    data: Mapped[date] = mapped_column(Date)
+    colaborador_id: Mapped[int] = mapped_column(ForeignKey("colaborador.id", ondelete="CASCADE"), index=True)
+    linha_id: Mapped[int] = mapped_column(ForeignKey("programacao_linha.id", ondelete="CASCADE"), index=True)
+    equipe_id: Mapped[int | None] = mapped_column(ForeignKey("equipe.id", ondelete="SET NULL"))
+    horas: Mapped[float] = mapped_column(Float)
+    origem: Mapped[str] = mapped_column(String(10), default="ajuste")  # sugestao | ajuste
+    por: Mapped[str] = mapped_column(String(150))
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

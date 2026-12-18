@@ -1,4 +1,4 @@
-import { AlertTriangle, FolderOpen, Ruler, Images, ShieldAlert, ListChecks, ScanFace, Fingerprint, CalendarClock, Eye, Palette, BarChart3, BookOpen, Columns3, Fish, CalendarRange, ClipboardList, FileUp, GanttChart, GitFork, HardHat, IdCard, KeyRound, ListTree, MapPin, Network, Shuffle, ShieldCheck, Users, type LucideIcon, Wind, Percent, Cloud, Route, FileSignature, PanelsTopLeft, Send, TrendingUp, Trash2, Building2, Truck, Smile } from 'lucide-react';
+import { AlertTriangle, FolderOpen, Ruler, Images, ShieldAlert, ListChecks, ScanFace, Fingerprint, CalendarClock, Eye, Palette, BarChart3, BookOpen, Columns3, Fish, CalendarRange, ClipboardList, FileUp, GanttChart, GitFork, HardHat, IdCard, KeyRound, ListTree, MapPin, Network, Shuffle, ShieldCheck, Users, type LucideIcon, Wind, Percent, Cloud, Route, FileSignature, PanelsTopLeft, Send, TrendingUp, Trash2, Building2, Truck, Smile, Timer } from 'lucide-react';
 import type { PapelObra } from '@/lib/api/types';
 
 export interface ItemMenu {
@@ -47,6 +47,7 @@ export const MENU: GrupoMenu[] = [
       { titulo: 'Resumo do dia (check out)', url: '/app/resumo-dia', icone: Send, palavras: 'whatsapp rdo diário' },
       { titulo: 'Book de fotos', url: '/app/fotos', icone: Images, palavras: 'relatório fotográfico' },
       { titulo: 'Auditorias', url: '/app/auditorias', icone: ShieldAlert, palavras: 'inspeção ver e agir qualidade' },
+      { titulo: 'HH apontado', url: '/app/hh-apontado', icone: Timer, palavras: 'horas apontamento homem-hora índice real simova apropriação' },
     ],
   },
   {

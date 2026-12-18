@@ -19,6 +19,7 @@ TELAS_WEB: dict[str, str | None] = {
     "/app/pto": PLANEJADOR,
     # Executar
     "/app/vigente": None, "/app/presenca": None, "/app/resumo-dia": None, "/app/fotos": None, "/app/auditorias": None,
+    "/app/hh-apontado": None,
     # Medir e melhorar
     "/app/indicadores": None, "/app/desvios": None, "/app/aderencia": None, "/app/acoes": None,
     # Pessoas e equipes
@@ -52,7 +53,7 @@ PADRAO_WEB: dict[str, list[str]] = {
     "admin": _TODAS,
     "planejador": [u for u in _TODAS if TELAS_WEB[u] != ADMIN],
     "encarregado": ["/app/vigente", "/app/documentos", "/app/programacoes", "/app/lookahead", "/app/restricoes", "/app/desvios",
-                    "/app/resumo-dia", "/app/fotos", "/app/auditorias", "/app/acoes", "/app/preventivos",
+                    "/app/resumo-dia", "/app/fotos", "/app/hh-apontado", "/app/auditorias", "/app/acoes", "/app/preventivos",
                     "/app/presenca", "/app/equipes", "/app/efetivo/organograma"],
     "seguranca": ["/app/ssma/cadastros", "/app/ssma", "/app/documentos", "/app/preventivos", "/app/lgpd", "/app/emociograma",
                   "/app/auditorias", "/app/acoes", "/app/resumo-dia", "/app/fotos", "/app/vigente", "/app/lookahead",

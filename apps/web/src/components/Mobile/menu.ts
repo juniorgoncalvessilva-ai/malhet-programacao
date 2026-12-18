@@ -1,4 +1,4 @@
-import { AlertTriangle, BarChart3, Bell, Camera, FolderOpen, ClipboardCheck, Eye, Fish, House, ListChecks, Plus, ScanFace, Send, ShieldAlert, ShieldCheck, UserRound, Wind, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, BarChart3, Bell, Camera, FolderOpen, ClipboardCheck, Eye, Fish, House, ListChecks, Plus, ScanFace, Send, ShieldAlert, Timer, ShieldCheck, UserRound, Wind, type LucideIcon } from 'lucide-react';
 import type { PapelObra } from '@/lib/api/types';
 
 /**
@@ -23,6 +23,7 @@ export const MENU_MOBILE: ItemMobile[] = [
   { url: '/m/ocorrencias', titulo: 'Ocorrências', icone: AlertTriangle, barra: true, descricao: 'Registrar e ver ocorrências' },
   { url: '/m/restricoes', titulo: 'Restrições', icone: Fish, barra: true, descricao: 'Restrições do 6WLA' },
   { url: '/m/indicadores', titulo: 'Indicadores da obra', curto: 'Indicadores', icone: BarChart3, descricao: 'Presença do dia e números da obra para a gerência' },
+  { url: '/m/hh-apontado', titulo: 'HH apontado', curto: 'HH', icone: Timer, minimo: 'encarregado', descricao: 'Horas de cada um nas atividades do dia' },
   { url: '/m/resumo', titulo: 'Resumo do dia', curto: 'Resumo', icone: Send, descricao: 'Check out do dia por frente, para o WhatsApp' },
   { url: '/m/pendencias', titulo: 'Pendências', icone: ClipboardCheck, barra: true, minimo: 'encarregado', descricao: 'Dias sem lançamento' },
   { url: '/m/auditorias', titulo: 'Auditorias', icone: ShieldAlert, minimo: 'encarregado', seguranca: true, descricao: 'Auditoria de segurança e envio no WhatsApp' },

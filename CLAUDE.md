@@ -412,6 +412,10 @@ gargalo · base PRAZO/CAPACIDADE · emitir.
   módulo desligado. Base sempre ligada (`BASE_WEB`/`BASE_CELULAR`: acessos, cadastros, efetivo, equipes, frentes, LGPD).
   Portal do encarregado/apontador só com Campo, emociograma só com SSMA (`_so_obras_com_o_portal`). Tela nova = url no
   setor certo ou na base (`test_setores_obra.py` confere). Preço não entra no código.
+  HH apontado (spec 167, paridade Simova): `campo/domain/hh_apontado.py` + `application/hh_apontado.py`, tabela `hh_apontado`
+  (pessoa × linha × dia): presentes da equipe no dia (empréstimo conta) × linhas da programação emitida com previsto/realizado;
+  sugestão = jornada ÷ linhas; soma da pessoa no dia ≤ jornada + 2 h; índice real = HH apontado ÷ realizado ao lado do HH/un da
+  CPU (memória). `/campo/hh-apontado*`, telas `/app/hh-apontado` e `/m/hh-apontado` (`components/Campo/HhApontado.tsx`).
 - Menu do computador por perfil (spec 090): `menu_web_perfil` (admin da obra) → `PADRAO_WEB` (`perfil/domain/menu_web.py`,
   `TELAS_WEB` = url → exigência do papel); fora do menu do perfil a tela não aparece e o endereço volta à vigente
   (`useObra().menuWeb` em `podeVer`). Barra lateral nos grupos da spec 125, ordenada pelo perfil (`menuDoPerfil`). Tela nova no menu = url em `menu.ts` **e**
