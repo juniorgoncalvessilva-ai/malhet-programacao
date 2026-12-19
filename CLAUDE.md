@@ -503,6 +503,8 @@ gargalo · base PRAZO/CAPACIDADE · emitir.
 - Deploy: `docker-compose.coolify.yml` + `docs/deploy-coolify.md`
 
 ## Regras
+- **Responda sempre em português do Brasil**, nunca em inglês: mensagens, resumos, perguntas, botões, specs, commits e
+  comentários. Termo técnico sem tradução usual (ex.: commit, deploy) pode ficar, dentro de frase em português.
 - Nunca remova testes para "fazer passar". Rode pytest + tsc antes de concluir.
 - Planilhas com nomes/crachás reais não vão para o git (`data/local/`). `apps/api/data/simova/` só tem cadastros.
 - Layout das planilhas do Simova é contrato: `integracao_simova/domain/layout.py`.
