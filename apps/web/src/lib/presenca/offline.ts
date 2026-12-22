@@ -21,7 +21,10 @@ export interface BasePresenca {
   /** Funções de contratação do de-para (cadastro simplificado já ligado à CPU) — spec 065. */
   funcoes?: { funcao_chave: string; funcao: string; recurso: string | null }[];
   termo_lgpd?: TermoLgpd;
+  /** Frentes de serviço (áreas ativas com o Local) para escolher antes de ler — spec 168. */
+  frentes?: FrenteBase[];
 }
+export interface FrenteBase { id: number; codigo: string; descricao: string; local: string }
 /** Crachá ligado a uma pessoa no celular, esperando internet para ir ao servidor (spec 065). */
 export interface VinculoLocal { colaborador_id: number; codigo?: string | null; nfc?: string | null; face?: number[] | null; consentimento?: boolean }
 
@@ -32,11 +35,13 @@ export type Meio = 'nfc' | 'qr' | 'codigo' | 'facial' | 'manual';
 export interface LeituraLocal {
   id_local: string; obra_id: number; colaborador_id: number; nome: string; data: string; hora: string; meio: Meio;
   enviada: boolean; erro?: string | null;
+  /** Frente de serviço escolhida no celular na hora da leitura (spec 168). */
+  area_id?: number | null;
   /** Spec 069: depois de enviada — vale a leitura mais cedo da pessoa no dia (de qualquer celular). */
   valida?: boolean; hora_valida?: string; outro_celular?: boolean;
 }
 /** Presença já registrada no servidor por qualquer celular (a leitura válida do dia). */
-export interface PresencaRemota { colaborador_id: number; hora: string; meio: Meio; id_local: string }
+export interface PresencaRemota { colaborador_id: number; hora: string; meio: Meio; id_local: string; area_id?: number | null }
 
 export async function lerBase(obraId: number): Promise<BasePresenca | null> {
   return ((await req((await loja('kv', 'readonly')).get(`base:${obraId}`))) as BasePresenca | undefined) ?? null;
@@ -129,7 +134,7 @@ export function sincronizar(post: Post, obraId: number): Promise<number> {
         if (!fila.length || (typeof navigator !== 'undefined' && navigator.onLine === false)) break;
         const r = await post<{ aceitas: number; repetidas: number; erros: { id_local: string; erro: string }[];
           resultados?: { id_local: string; valida: boolean; hora_valida: string; outro_celular: boolean }[] }>('/presenca/leituras', {
-          leituras: fila.map(({ id_local, colaborador_id, data, hora, meio }) => ({ id_local, colaborador_id, data, hora, meio, dispositivo: navigator.userAgent.slice(0, 120) })),
+          leituras: fila.map(({ id_local, colaborador_id, data, hora, meio, area_id }) => ({ id_local, colaborador_id, data, hora, meio, area_id: area_id ?? null, dispositivo: navigator.userAgent.slice(0, 120) })),
         });
         const comErro = new Map(r.erros.map((e) => [e.id_local, e.erro]));
         await marcar(fila.filter((l) => !comErro.has(l.id_local)).map((l) => l.id_local), { enviada: true });

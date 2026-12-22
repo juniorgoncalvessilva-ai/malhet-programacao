@@ -1,11 +1,11 @@
 'use client';
 
-import { CheckCircle2, CloudOff, List, Nfc, RefreshCw, ScanFace, ScanLine, XCircle } from 'lucide-react';
+import { ArrowRightLeft, CheckCircle2, CloudOff, List, MapPin, Nfc, RefreshCw, ScanFace, ScanLine, XCircle } from 'lucide-react';
 import { LeitorCodigo, LeitorFacial, LeitorNfc } from '@/components/Mobile/Leitores';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TopoM, cartaoM } from '@/components/Mobile/ui';
 import { avisar, temNfc } from '@/lib/presenca/leitores';
-import { type PessoaBase, rostoLiberado } from '@/lib/presenca/offline';
+import { type FrenteBase, type PessoaBase, rostoLiberado } from '@/lib/presenca/offline';
 import { CadastroRosto } from '@/components/Mobile/CadastroRosto';
 import { type Resultado, type usePresencaCom } from '@/lib/presenca/usePresenca';
 
@@ -31,6 +31,10 @@ export function PainelLeitura({ pr, topo = true, onLeu }: { pr: ReturnType<typeo
   const limpar = useRef<ReturnType<typeof setTimeout> | null>(null);
   const equipes = useMemo(() => new Map((pr.base?.equipes ?? []).map((e) => [e.id, e])), [pr.base]);
   const liberados = useMemo(() => (pr.base?.pessoas ?? []).filter(rostoLiberado), [pr.base]);
+  const frentes = useMemo(() => new Map((pr.base?.frentes ?? []).map((f) => [f.id, f])), [pr.base]);
+  // spec 168: com uma frente escolhida, o painel mostra o que foi lido nela
+  const leiturasVistas = pr.frente == null ? pr.hoje : pr.hoje.filter((l) => l.area_id === pr.frente);
+  const naFrente = pr.frente == null ? 0 : [...pr.frenteHoje.values()].filter((a) => a === pr.frente).length;
 
 
   const mostrar = useCallback((r: Resultado) => {
@@ -82,6 +86,8 @@ export function PainelLeitura({ pr, topo = true, onLeu }: { pr: ReturnType<typeo
 
       {pr.base && (
         <>
+          <SeletorFrente frentes={pr.base.frentes ?? []} valor={pr.frente} onTrocar={pr.escolherFrente} naFrente={naFrente} />
+
           <div role="tablist" aria-label="Como ler" className="grid grid-cols-4 gap-1.5 rounded-[16px] border border-m-stroke bg-m-surface-raised p-1">
             {([['nfc', 'Crachá', Nfc], ['codigo', 'Código', ScanLine], ['facial', 'Rosto', ScanFace], ['lista', 'Lista', List]] as const).map(([m, r, I]) => (
               <button key={m} type="button" role="tab" aria-selected={modo === m} onClick={() => setModo(m)}
@@ -91,7 +97,7 @@ export function PainelLeitura({ pr, topo = true, onLeu }: { pr: ReturnType<typeo
             ))}
           </div>
 
-          <Retorno r={ultimo} equipes={equipes} />
+          <Retorno r={ultimo} equipes={equipes} frentes={frentes} />
           {novo && <CadastroRapido r={novo} pessoas={pr.base.pessoas} funcoes={pr.base.funcoes ?? []} online={pr.online} equipes={equipes}
             onFechar={() => setNovo(null)}
             onVincular={async (p) => { const res = await pr.vincular(p, novo); setNovo(null); mostrar(res); }}
@@ -118,16 +124,18 @@ export function PainelLeitura({ pr, topo = true, onLeu }: { pr: ReturnType<typeo
               <ListaEquipe pessoas={pessoasEquipe} presentes={pr.presentes} onMarcar={async (p) => mostrar(await pr.registrar(p, 'manual'))} />
             ) : (
               <ul className="flex flex-col">
-                {pr.hoje.slice(0, 30).map((l) => (
+                {leiturasVistas.slice(0, 30).map((l) => (
                   <li key={l.id_local} className="flex min-h-[48px] items-center gap-3 border-b border-m-stroke-subtle last:border-0">
                     <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-m-accent-strong text-[11px] font-semibold text-m-on-accent">{iniciais(l.nome)}</span>
                     <span className="flex min-w-0 flex-1 flex-col"><span className="truncate text-[14px]">{l.nome}</span>
-                      {l.valida === false && <span className="truncate text-[11.5px] font-semibold text-m-warning">duplicada · vale a de {l.hora_valida ? hora(l.hora_valida) : '—'}{l.outro_celular ? ' (outro celular)' : ''}</span>}</span>
+                      {l.valida === false && l.area_id == null && <span className="truncate text-[11.5px] font-semibold text-m-warning">duplicada · vale a de {l.hora_valida ? hora(l.hora_valida) : '—'}{l.outro_celular ? ' (outro celular)' : ''}</span>}
+                      {l.area_id != null && pr.frente == null && <span className="truncate text-[11.5px] text-m-text-muted">{frentes.get(l.area_id)?.codigo ?? 'frente'}{l.valida === false ? ' · troca de frente' : ''}</span>}
+                      {l.area_id != null && pr.frente != null && l.valida === false && <span className="truncate text-[11.5px] font-semibold text-m-accent">troca de frente · presente desde {l.hora_valida ? hora(l.hora_valida) : '—'}</span>}</span>
                     <span className="text-[11.5px] text-m-text-muted">{MEIO[l.meio]}</span>
                     <span className={`text-[13px] font-semibold tabular-nums ${l.erro ? 'text-m-danger' : l.enviada ? 'text-m-accent' : 'text-m-warning'}`} title={l.erro ?? (l.enviada ? 'enviada' : 'na fila')}>{hora(l.hora)}{l.enviada ? '' : ' ·'}</span>
                   </li>
                 ))}
-                {!pr.hoje.length && <li className="py-2 text-[13px] text-m-text-muted">Nenhuma leitura hoje neste celular.</li>}
+                {!leiturasVistas.length && <li className="py-2 text-[13px] text-m-text-muted">{pr.frente == null ? 'Nenhuma leitura hoje neste celular.' : 'Nenhuma leitura nesta frente hoje neste celular.'}</li>}
               </ul>
             )}
           </section>
@@ -144,12 +152,40 @@ export function PainelLeitura({ pr, topo = true, onLeu }: { pr: ReturnType<typeo
   );
 }
 
-function Retorno({ r, equipes }: { r: Resultado | null; equipes: Map<number, { nome: string }> }) {
+/** Frente de serviço antes de ler (spec 168): toda leitura sai ligada a ela; vale só hoje neste aparelho. */
+function SeletorFrente({ frentes, valor, onTrocar, naFrente }: { frentes: FrenteBase[]; valor: number | null; onTrocar: (id: number | null) => void; naFrente: number }) {
+  const locais = useMemo(() => {
+    const m = new Map<string, FrenteBase[]>();
+    for (const f of frentes) m.set(f.local, [...(m.get(f.local) ?? []), f]);
+    return [...m.entries()];
+  }, [frentes]);
+  if (!frentes.length) return null;
+  return (
+    <label className={`flex flex-col gap-1.5 rounded-[16px] border p-3 ${valor == null ? 'border-m-stroke bg-m-surface-raised' : 'border-m-accent-strong bg-m-accent-subtle'}`}>
+      <span className="flex items-center justify-between gap-2 text-[12px] font-semibold uppercase tracking-[0.4px] text-m-text-secondary">
+        <span className="inline-flex items-center gap-1.5"><MapPin size={14} aria-hidden="true" />Frente de serviço</span>
+        {valor != null && <span className="normal-case tracking-normal text-m-accent">{naFrente} pessoa(s) nesta frente</span>}
+      </span>
+      <select aria-label="Frente de serviço" value={valor ?? ''} onChange={(e) => onTrocar(e.target.value ? Number(e.target.value) : null)}
+        className="h-12 rounded-[12px] border border-m-stroke bg-m-surface-field px-3 text-[15px] font-medium">
+        <option value="">Sem frente (só a presença)</option>
+        {locais.map(([local, fs]) => (
+          <optgroup key={local} label={local}>
+            {fs.map((f) => <option key={f.id} value={f.id}>{f.codigo} · {f.descricao}</option>)}
+          </optgroup>
+        ))}
+      </select>
+      {valor != null && <span className="text-[12px] text-m-text-secondary">Cada crachá lido agora fica nesta frente. Quem já estava em outra frente hoje muda para esta.</span>}
+    </label>
+  );
+}
+
+function Retorno({ r, equipes, frentes }: { r: Resultado | null; equipes: Map<number, { nome: string }>; frentes: Map<number, FrenteBase> }) {
   if (!r) return <div className="flex h-[76px] items-center justify-center rounded-[18px] border border-dashed border-m-stroke text-[13px] text-m-text-muted">A última leitura aparece aqui</div>;
   const cor = r.tipo === 'ok' ? 'bg-m-success text-white' : r.tipo === 'repetido' ? 'bg-m-warning-subtle text-m-warning' : 'bg-m-danger text-white';
   return (
     <div role="status" aria-live="assertive" className={`flex h-[76px] items-center gap-3 rounded-[18px] px-4 ${cor}`}>
-      {r.tipo === 'desconhecido' ? <XCircle size={30} /> : <CheckCircle2 size={30} />}
+      {r.tipo === 'desconhecido' ? <XCircle size={30} /> : r.tipo === 'ok' && r.troca ? <ArrowRightLeft size={30} /> : <CheckCircle2 size={30} />}
       <div className="flex min-w-0 flex-col">
         {r.tipo === 'desconhecido' ? (
           <><span className="text-[16px] font-bold">Não cadastrado</span><span className="truncate text-[13px] opacity-90">{r.codigo} · abrindo o cadastro rápido</span></>
@@ -157,7 +193,8 @@ function Retorno({ r, equipes }: { r: Resultado | null; equipes: Map<number, { n
           <>
             <span className="truncate text-[17px] font-bold">{r.pessoa.nome}</span>
             <span className="truncate text-[13px] opacity-90">
-              {r.tipo === 'ok' ? `Presente ${hora(r.hora)}` : `Já registrado às ${hora(r.hora)}${r.outro ? ' por outro celular' : ''}`}
+              {r.tipo === 'ok' && r.troca ? `Mudou de frente${r.mudouDe != null ? ` ${frentes.get(r.mudouDe)?.codigo ?? ''} →` : ':'} ${frentes.get(r.frente ?? -1)?.codigo ?? ''}`
+                : r.tipo === 'ok' ? `Presente ${hora(r.hora)}${r.frente != null ? ` · ${frentes.get(r.frente)?.codigo ?? ''}` : ''}` : `Já registrado às ${hora(r.hora)}${r.outro ? ' por outro celular' : ''}`}
               {r.pessoa.equipe_id ? ` · ${equipes.get(r.pessoa.equipe_id)?.nome ?? ''}` : ' · sem equipe'}{r.pessoa.funcao ? ` · ${r.pessoa.funcao}` : ''}
             </span>
           </>

@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, ChevronRight, FileSpreadsheet, Search } from 'lucide-react';
+import { ArrowRight, ChevronDown, ChevronRight, FileSpreadsheet, MapPin, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { useMemo, useState } from 'react';
 import { Abas } from '@/components/Obra/Abas';
@@ -15,7 +15,10 @@ import { Carregando } from '@/components/Obra/Esqueleto';
 import { MultiSelecao } from '@/components/Obra/MultiSelecao';
 import type { EmprestimoDiaObra, FaltaDiaObra } from '@/lib/presenca/dia';
 
-interface PessoaDia { id: number; nome: string; matricula: string | null; funcao: string | null; papel: string; presente: boolean; hora: string | null; meio: string | null; leituras?: number; falta?: FaltaDiaObra | null; emprestimo?: EmprestimoDiaObra | null }
+interface PessoaDia { id: number; nome: string; matricula: string | null; funcao: string | null; papel: string; presente: boolean; hora: string | null; meio: string | null; leituras?: number; falta?: FaltaDiaObra | null; emprestimo?: EmprestimoDiaObra | null;
+  frente?: FrenteResumo | null; veio_de?: (FrenteResumo & { data: string }) | null }
+interface FrenteResumo { id: number; codigo: string; descricao: string }
+interface FrenteDia extends FrenteResumo { local: string; presentes: number; pessoas: (PessoaDia & { equipe: string | null })[] }
 interface Setor { id: number; nome: string; cor: string | null }
 interface EquipeDia {
   equipe_id: number; nome: string; encarregado: string | null; jornada: number; total: number; presentes: number; hh_disponivel: number;
@@ -24,6 +27,7 @@ interface EquipeDia {
 interface Dia {
   data: string; programacao: { id: number; titulo: string } | null; presentes: number; nas_equipes: number; presentes_nas_equipes: number;
   hh_disponivel: number; equipes: EquipeDia[]; sem_equipe: PessoaDia[];
+  frentes?: FrenteDia[]; sem_frente?: number; mudaram_de_frente?: number;
 }
 
 const n = (x: number | null | undefined, c = 2) => (x == null ? '—' : x.toLocaleString('pt-BR', { maximumFractionDigits: c }));
@@ -90,7 +94,7 @@ function Equipes() {
   const [filtro, setFiltro] = useState<'todas' | 'faltas' | 'completas'>('todas');
   const [aberta, setAberta] = useState<Set<number>>(new Set());
   const [funcoes, setFuncoes] = useState<string[]>([]);
-  const [vista, setVista] = useState<'equipes' | 'funcao'>('equipes');
+  const [vista, setVista] = useState<'equipes' | 'funcao' | 'frente'>('equipes');
   const fSel = useMemo(() => new Set(funcoes), [funcoes]);
   const q = useQuery({ queryKey: ['presenca', 'dia', data], queryFn: () => api.get<Dia>(`/presenca/dia?data=${data}`) });
   const d = q.data;
@@ -146,6 +150,7 @@ function Equipes() {
           <Chip ativo={filtro === 'faltas'} onClick={() => setFiltro('faltas')}>Com ausentes</Chip>
           <Chip ativo={filtro === 'completas'} onClick={() => setFiltro('completas')}>Completas</Chip>
           <Chip ativo={vista === 'funcao'} onClick={() => setVista(vista === 'funcao' ? 'equipes' : 'funcao')}>Por função</Chip>
+          <Chip ativo={vista === 'frente'} onClick={() => setVista(vista === 'frente' ? 'equipes' : 'frente')}>Por frente</Chip>
           <Chip onClick={() => setAberta(todasAbertas ? new Set() : new Set(grupos.flatMap(([, g]) => g.equipes.map((e) => e.equipe_id))))}>
             {todasAbertas ? 'Recolher nomes' : 'Mostrar nomes'}</Chip>
         </div>
@@ -170,6 +175,7 @@ function Equipes() {
       {d && !grupos.length && d.presentes > 0 && <p className="text-[13px] text-m-text-muted">Nenhuma equipe com esse filtro.</p>}
 
       {vista === 'funcao' && d && <PorFuncao grupos={grupos} />}
+      {vista === 'frente' && d && <PorFrente d={d} data={data} busca={busca} funcoes={fSel} />}
 
       {vista === 'equipes' && grupos.map(([nome, g]) => {
         const pres = g.equipes.reduce((a, e) => a + e.presentes, 0); const tot = g.equipes.reduce((a, e) => a + e.total, 0);
@@ -190,7 +196,7 @@ function Equipes() {
         );
       })}
 
-      {d && semEquipe.length > 0 && (
+      {vista !== 'frente' && d && semEquipe.length > 0 && (
         <section aria-label="Presentes sem equipe" className="flex flex-col gap-2">
           <header className="flex items-center gap-3 border-b border-m-stroke-subtle pb-1.5">
             <h2 className="text-[15px] font-semibold text-m-warning">Presentes sem equipe</h2>
@@ -361,5 +367,121 @@ function PorFuncao({ grupos }: { grupos: [string, { setor: Setor | null; equipes
         </table>
       </div>
     </Painel>
+  );
+}
+
+// ---- spec 168: frente de serviço do dia e quem mudou de frente ---------------------------------------------------
+
+interface MovimentoFrente {
+  colaborador_id: number; nome: string; funcao: string | null; equipe: string | null;
+  de_data: string; de: FrenteResumo | null; para_data: string; para: FrenteResumo | null; dias: number;
+}
+const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+const rotFrente = (f: FrenteResumo | null | undefined) => (f ? `${f.codigo} · ${f.descricao}` : '—');
+
+function PorFrente({ d, data, busca, funcoes }: { d: Dia; data: string; busca: string; funcoes: Set<string> }) {
+  const api = useApi();
+  const de = useMemo(() => { const x = new Date(`${data}T12:00:00`); x.setDate(x.getDate() - 6); return x.toISOString().slice(0, 10); }, [data]);
+  const mq = useQuery({ queryKey: ['presenca', 'movimentos-frente', de, data], queryFn: () => api.get<{ movimentos: MovimentoFrente[]; memoria: MemoriaCalculo }>(`/presenca/movimentos-frente?de=${de}&ate=${data}`) });
+  const t = busca.trim().toLowerCase();
+  const passa = (p: PessoaDia & { equipe?: string | null }) => (!funcoes.size || funcoes.has(funcaoDe(p)))
+    && (!t || [p.nome, p.funcao, p.equipe].some((x) => (x ?? '').toLowerCase().includes(t)));
+  const locais = useMemo(() => {
+    const m = new Map<string, (FrenteDia & { vistos: FrenteDia['pessoas'] })[]>();
+    for (const f of d.frentes ?? []) {
+      const vistos = f.pessoas.filter(passa);
+      if (!vistos.length && (t || funcoes.size)) continue;
+      m.set(f.local, [...(m.get(f.local) ?? []), { ...f, vistos }]);
+    }
+    return [...m.entries()];
+  }, [d, t, funcoes]); // eslint-disable-line react-hooks/exhaustive-deps
+  // presentes sem frente: das equipes e sem equipe (a pessoa aparece uma vez)
+  const semFrente = useMemo(() => {
+    const vistos = new Map<number, PessoaDia & { equipe: string | null }>();
+    for (const e of d.equipes) for (const p of e.pessoas) if (p.presente && !p.frente && !vistos.has(p.id)) vistos.set(p.id, { ...p, equipe: e.nome });
+    for (const p of d.sem_equipe) if (!p.frente && !vistos.has(p.id)) vistos.set(p.id, { ...p, equipe: null });
+    return [...vistos.values()].filter(passa).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  }, [d, t, funcoes]); // eslint-disable-line react-hooks/exhaustive-deps
+  const movs = (mq.data?.movimentos ?? []).filter((m) => !t || [m.nome, m.funcao, m.equipe].some((x) => (x ?? '').toLowerCase().includes(t)));
+  const comFrente = (d.frentes ?? []).reduce((a, f) => a + f.presentes, 0);
+
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Indicador rotulo="Frentes com gente" valor={(d.frentes ?? []).length} detalhe="frentes de serviço lidas no dia" />
+        <Indicador rotulo="Presentes com frente" valor={`${comFrente} de ${d.presentes}`} detalhe="frente escolhida no celular ao ler" />
+        <Indicador rotulo="Sem frente" valor={d.sem_frente ?? 0} detalhe="lidos sem frente escolhida" tom={d.sem_frente ? 'atencao' : undefined} />
+        <Indicador rotulo="Chegaram de outra frente" valor={d.mudaram_de_frente ?? 0} detalhe="hoje × último dia com frente" />
+      </div>
+      {!(d.frentes ?? []).length && (
+        <Painel titulo="Ninguém com frente neste dia">
+          <p className="text-[13px] text-m-text-muted">No celular, em Presença, escolha a <b>Frente de serviço</b> antes de ler os crachás: cada leitura fica ligada a ela e aparece aqui.</p>
+        </Painel>
+      )}
+      {locais.map(([local, fs]) => (
+        <section key={local} aria-label={`Local ${local}`} className="flex flex-col gap-2.5">
+          <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-m-stroke-subtle pb-1.5">
+            <MapPin size={15} className="text-m-accent" aria-hidden />
+            <h2 className="text-[15px] font-semibold text-m-text-primary">{local}</h2>
+            <span className="text-[13px] text-m-text-muted">{fs.length} frente(s) · {fs.reduce((a, f) => a + f.presentes, 0)} presente(s)</span>
+          </header>
+          <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+            {fs.map((f) => (
+              <article key={f.id} className="flex flex-col gap-1.5 rounded-m-carimbo border border-m-stroke-subtle border-l-4 border-l-m-accent bg-m-surface-raised px-3.5 py-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0"><h3 className="truncate text-[14px] font-semibold text-m-text-primary" title={f.descricao}>{f.codigo}</h3>
+                    <p className="truncate text-[12px] text-m-text-muted">{f.descricao}</p></div>
+                  <span className="shrink-0 text-[18px] font-semibold tabular-nums">{f.vistos.length}{f.vistos.length !== f.presentes && <span className="text-[13px] font-normal text-m-text-muted">/{f.presentes}</span>}</span>
+                </div>
+                <ul className="flex flex-col text-[12.5px]">
+                  {f.vistos.map((p) => (
+                    <li key={p.id} className="flex items-center justify-between gap-2 border-t border-m-stroke-subtle py-1">
+                      <span className="min-w-0 truncate"><b className="font-semibold">{p.nome}</b>{' '}
+                        <span className="text-[11.5px] text-m-text-muted">{[p.funcao, p.equipe ?? 'sem equipe'].filter(Boolean).join(' · ')}</span>
+                        {p.veio_de && <span className="ml-1 rounded-full bg-m-warning-subtle px-1.5 text-[11px] font-semibold text-m-warning" title={`Último dia com frente: ${dm(p.veio_de.data)}`}>veio de {p.veio_de.codigo}</span>}</span>
+                      <span className="shrink-0 text-[11.5px] text-m-text-muted">{hora(p.hora)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </article>
+            ))}
+          </div>
+        </section>
+      ))}
+      {semFrente.length > 0 && (
+        <section aria-label="Presentes sem frente" className="flex flex-col gap-2">
+          <header className="flex items-center gap-3 border-b border-m-stroke-subtle pb-1.5">
+            <h2 className="text-[15px] font-semibold text-m-warning">Presentes sem frente</h2>
+            <span className="text-[13px] text-m-text-muted">{semFrente.length} pessoa(s) lidas sem frente de serviço escolhida</span>
+          </header>
+          <ul className="grid gap-x-6 gap-y-0.5 text-[13px] md:grid-cols-2 xl:grid-cols-3">
+            {semFrente.map((p) => <li key={p.id} className="truncate">{p.nome} <span className="text-m-text-muted">· {p.equipe ?? 'sem equipe'} · {hora(p.hora)}</span></li>)}
+          </ul>
+        </section>
+      )}
+      <Painel titulo="Quem mudou de frente?" subtitulo={`De ${dm(de)} a ${dm(data)}: a frente do dia comparada com o último dia em que a pessoa teve frente`}
+        acoes={mq.data && <Calculado chave="movimentos_frente" memoria={() => mq.data!.memoria}>{`${movs.length} movimentação(ões)`}</Calculado>}>
+        {mq.isLoading ? <Carregando /> : !movs.length ? <p className="text-[13px] text-m-text-muted">Ninguém mudou de frente no período.</p> : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-[13px]">
+              <thead><tr className="text-left text-[11px] uppercase tracking-[0.4px] text-m-text-muted">
+                <th className="py-1.5 pr-3 font-semibold">Dia</th><th className="py-1.5 pr-3 font-semibold">Pessoa</th>
+                <th className="py-1.5 pr-3 font-semibold">De</th><th className="py-1.5 pr-3 font-semibold">Para</th><th className="py-1.5 font-semibold">Equipe</th></tr></thead>
+              <tbody>
+                {movs.map((m) => (
+                  <tr key={`${m.colaborador_id}-${m.para_data}`} className="border-t border-m-stroke-subtle">
+                    <td className="py-1.5 pr-3 tabular-nums">{dm(m.para_data)}</td>
+                    <td className="py-1.5 pr-3"><b className="font-semibold">{m.nome}</b> <span className="text-[11.5px] text-m-text-muted">{m.funcao ?? ''}</span></td>
+                    <td className="py-1.5 pr-3 text-m-text-secondary">{rotFrente(m.de)} <span className="text-[11.5px] text-m-text-muted">({dm(m.de_data)})</span></td>
+                    <td className="py-1.5 pr-3"><span className="inline-flex items-center gap-1"><ArrowRight size={13} className="text-m-accent" aria-hidden />{rotFrente(m.para)}</span></td>
+                    <td className="py-1.5 text-m-text-secondary">{m.equipe ?? 'sem equipe'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Painel>
+    </>
   );
 }

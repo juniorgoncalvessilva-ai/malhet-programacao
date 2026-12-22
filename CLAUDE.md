@@ -297,6 +297,11 @@ gargalo · base PRAZO/CAPACIDADE · emitir.
   (`GET /presenca/indicadores`, `presenca/domain/indicadores.py`, `PresencaIndicadores.tsx`: taxa, absenteísmo, chegada, meio). Spec 071.
   Função em Presença do dia › Equipes (spec 166): filtro Função (recalcula a equipe) e vista "Por função" (`PorFuncao`:
   função → equipes com presentes/faltas/emprestados/sem apontamento e os nomes); presentes sem equipe seguem o filtro e a busca.
+  Frente de serviço na leitura (spec 168, `presenca/domain/frentes.py`): dropdown no `PainelLeitura` (`/m/presenca` e apontador;
+  `base.frentes` = áreas ativas com o Local; escolha só no dia, `malhet.presenca.frente.<obra>`), leitura com `presenca_leitura.area_id`
+  (frente de outra obra vira sem frente), lida de novo noutra frente = troca (`troca`/`mudouDe`). Frente do dia = leitura mais recente
+  com frente; movimentação = frente ≠ a do último dia com frente (30 dias), derivada das leituras (`GET /presenca/movimentos-frente`).
+  `/presenca/dia` traz `frente`/`veio_de` por pessoa, `frentes`, `sem_frente`; vista "Por frente" + "Quem mudou de frente?" (`PorFrente`).
 - Auditorias por modelo (`auditorias/`: `auditoria_modelo` com tipos/registros/campos, Segurança padrão; `auditoria_registro`
   com VER E AGIR — SIM pede foto do depois, NÃO abre ação 5W2H; texto do WhatsApp `texto_envio`) e plano de ação 5W2H
   (`acoes/`: `acao_5w2h`, eventos andamento/concluir com evidência/verificar eficácia/cancelar, `candidatas` e `de-origem`

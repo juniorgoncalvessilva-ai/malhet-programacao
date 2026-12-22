@@ -81,6 +81,7 @@ def base(s: Session = Depends(get_session), c: ContextoObra = Depends(campo)):
     return {"gerado_em": datetime.now(timezone.utc).isoformat(), "distancia_max": DISTANCIA_MAX, "pessoas": pessoas,
             "termo_lgpd": {"versao": t.versao, "titulo": t.titulo, "texto": t.texto, "finalidades": t.finalidades, "hash": t.hash},
             "funcoes": _funcoes(s, c.obra_id),
+            "frentes": [f for f in _frentes(s, c.obra_id).values() if f["ativo"]],  # spec 168
             "equipes": [{"id": e.id, "nome": e.nome, "encarregado": e.encarregado_nome} for e in equipes]}
 
 
@@ -91,6 +92,7 @@ class LeituraIn(BaseModel):
     hora: datetime
     meio: str
     dispositivo: str | None = None
+    area_id: int | None = None  # spec 168: frente de serviço escolhida no celular
 
 
 class LeiturasIn(BaseModel):
@@ -105,6 +107,7 @@ def sincronizar(d: LeiturasIn, s: Session = Depends(get_session), c: ContextoObr
     pessoas = {p.id: p for p in s.scalars(select(ColaboradorModel).where(
         ColaboradorModel.obra_id == c.obra_id, ColaboradorModel.id.in_({x.colaborador_id for x in d.leituras})))}
     por, _ = _equipe_por_pessoa(s, c.obra_id)
+    areas = set(_frentes(s, c.obra_id)) if any(x.area_id for x in d.leituras) else set()
     aceitas, repetidas, erros = 0, 0, []
     tocadas: set[tuple[int, date]] = set()
     for x in d.leituras:
@@ -121,7 +124,9 @@ def sincronizar(d: LeiturasIn, s: Session = Depends(get_session), c: ContextoObr
         emprestada = apontamento.equipe_do_dia(s, c.obra_id, p.id, lt.data)  # spec 152: trabalhou noutra equipe hoje
         r = s.execute(insert(LeituraPresencaModel).values(
             obra_id=c.obra_id, id_local=lt.id_local, colaborador_id=p.id, data=lt.data, hora=lt.hora, meio=lt.meio,
-            equipe_id=emprestada or (eq.id if eq else None), dispositivo=(x.dispositivo or "")[:120] or None, registrado_por=c.usuario.id,
+            equipe_id=emprestada or (eq.id if eq else None),
+            area_id=x.area_id if x.area_id in areas else None,  # frente de outra obra ou apagada: sem frente, a presença fica
+            dispositivo=(x.dispositivo or "")[:120] or None, registrado_por=c.usuario.id,
         ).on_conflict_do_nothing(constraint="uq_presenca_id_local").returning(LeituraPresencaModel.id))
         if r.scalar() is not None:
             aceitas += 1
@@ -154,9 +159,82 @@ def hoje(data: date | None = None, s: Session = Depends(get_session), c: Context
     """Presenças válidas do dia já no servidor (de todos os celulares): o celular baixa para avisar "já registrado por
     outro celular" na hora da leitura."""
     d = data or date.today()
-    return [{"colaborador_id": x.colaborador_id, "hora": x.hora.isoformat(), "meio": x.meio, "id_local": x.id_local}
-            for x in s.scalars(select(LeituraPresencaModel).where(LeituraPresencaModel.obra_id == c.obra_id,
-                                                                  LeituraPresencaModel.data == d, LeituraPresencaModel.valida.is_(True)))]
+    todas = list(s.scalars(select(LeituraPresencaModel).where(LeituraPresencaModel.obra_id == c.obra_id, LeituraPresencaModel.data == d)))
+    frente = _frente_do_dia(todas)
+    return [{"colaborador_id": x.colaborador_id, "hora": x.hora.isoformat(), "meio": x.meio, "id_local": x.id_local,
+             "area_id": frente.get(x.colaborador_id)} for x in todas if x.valida]
+
+
+def _frentes(s: Session, obra_id: int) -> dict[int, dict]:
+    """Frentes de serviço da obra (spec 168): área (CWA) com o Local, na ordem das Frentes."""
+    from app.modules.frentes.infra.models import AreaFrenteModel, LocalFrenteModel
+
+    linhas = s.execute(select(AreaFrenteModel, LocalFrenteModel).join(LocalFrenteModel, LocalFrenteModel.id == AreaFrenteModel.local_id)
+                       .where(AreaFrenteModel.obra_id == obra_id)
+                       .order_by(LocalFrenteModel.ordem, LocalFrenteModel.codigo, AreaFrenteModel.ordem, AreaFrenteModel.codigo))
+    return {a.id: {"id": a.id, "codigo": a.codigo, "descricao": a.descricao, "local": f"{lc.codigo} · {lc.descricao}",
+                   "ativo": bool(a.ativo and lc.ativo), "ordem": i}
+            for i, (a, lc) in enumerate(linhas)}
+
+
+def _frente_do_dia(leituras: list[LeituraPresencaModel]) -> dict[int, int]:
+    """colaborador → frente do dia (a da leitura mais recente com frente; spec 168)."""
+    from app.modules.presenca.domain.frentes import frente_do_dia
+
+    grupos: dict[int, list] = {}
+    for x in leituras:
+        grupos.setdefault(x.colaborador_id, []).append((x.hora, x.area_id))
+    return {cid: f for cid, ls in grupos.items() if (f := frente_do_dia(ls)) is not None}
+
+
+def _movimentos_frente(s: Session, obra_id: int, de: date, ate: date):
+    """Movimentações de frente com chegada entre `de` e `ate` (spec 168), a partir das leituras com frente."""
+    from app.modules.presenca.domain.frentes import JANELA_DIAS, frentes_por_dia, movimentos
+
+    linhas = s.execute(select(LeituraPresencaModel.colaborador_id, LeituraPresencaModel.data, LeituraPresencaModel.hora,
+                              LeituraPresencaModel.area_id).where(
+        LeituraPresencaModel.obra_id == obra_id, LeituraPresencaModel.area_id.is_not(None),
+        LeituraPresencaModel.data >= de - timedelta(days=JANELA_DIAS), LeituraPresencaModel.data <= ate))
+    return movimentos(frentes_por_dia([tuple(x) for x in linhas]), de, ate)
+
+
+def _rotulo_frente(f: dict | None) -> str:
+    return f"{f['codigo']} · {f['descricao']}" if f else "?"
+
+
+@router.get("/movimentos-frente")
+def movimentos_frente(de: date | None = None, ate: date | None = None, s: Session = Depends(get_session),
+                      c: ContextoObra = Depends(ler)):
+    """Quem mudou de frente de serviço no período (padrão: 7 dias até hoje), com a memória de cálculo (spec 168)."""
+    from app.modules.presenca.domain.frentes import memoria_movimentos
+
+    ate = ate or date.today()
+    de = de or ate - timedelta(days=6)
+    if de > ate:
+        raise DomainError("início do período depois do fim", "de")
+    if (ate - de).days > 92:
+        raise DomainError("período de no máximo 92 dias", "de")
+    movs = _movimentos_frente(s, c.obra_id, de, ate)
+    frentes = _frentes(s, c.obra_id)
+    ids = {m.colaborador_id for m in movs}
+    pessoas = {p.id: p for p in s.scalars(select(ColaboradorModel).where(ColaboradorModel.obra_id == c.obra_id,
+                                                                         ColaboradorModel.id.in_(ids)))} if ids else {}
+    por, _ = _equipe_por_pessoa(s, c.obra_id) if ids else ({}, [])
+
+    def equipe(p):
+        e = next((por[k] for k in _chaves(p) if k in por), None) if p else None
+        return e.nome if e else None
+
+    nomes = {i: p.nome for i, p in pessoas.items()}
+    rot = {i: _rotulo_frente(f) for i, f in frentes.items()}
+    return {"de": de.isoformat(), "ate": ate.isoformat(),
+            "movimentos": [{"colaborador_id": m.colaborador_id, "nome": nomes.get(m.colaborador_id, "?"),
+                            "funcao": pessoas[m.colaborador_id].funcao if m.colaborador_id in pessoas else None,
+                            "equipe": equipe(pessoas.get(m.colaborador_id)),
+                            "de_data": m.de_data.isoformat(), "de": frentes.get(m.de_area),
+                            "para_data": m.para_data.isoformat(), "para": frentes.get(m.para_area), "dias": m.dias}
+                           for m in movs],
+            "memoria": memoria_movimentos(movs, de, ate, nomes, rot).como_dict()}
 
 
 def _setores(s: Session, obra_id: int) -> dict[int, dict]:
@@ -183,8 +261,11 @@ def dia(data: date | None = None, atividades: bool = False, s: Session = Depends
     """Presença do dia por equipe (com o setor para agrupar). Com `atividades=true`, também a capacidade produtiva com
     os presentes linha a linha da programação do dia (spec 063; a tela deixou de mostrar na spec 071)."""
     d = data or date.today()
-    lt = primeiras_do_dia([(x.colaborador_id, x.hora, x.meio) for x in s.scalars(select(LeituraPresencaModel).where(
-        LeituraPresencaModel.obra_id == c.obra_id, LeituraPresencaModel.data == d))])  # 3º item: nº de leituras (duplicadas)
+    leituras_dia = list(s.scalars(select(LeituraPresencaModel).where(LeituraPresencaModel.obra_id == c.obra_id, LeituraPresencaModel.data == d)))
+    lt = primeiras_do_dia([(x.colaborador_id, x.hora, x.meio) for x in leituras_dia])  # 3º item: nº de leituras (duplicadas)
+    frentes = _frentes(s, c.obra_id)  # spec 168: frente de serviço do dia de cada pessoa
+    frente_de = _frente_do_dia(leituras_dia)
+    veio_de = {m.colaborador_id: m for m in _movimentos_frente(s, c.obra_id, d, d)} if frente_de else {}
     por, equipes = _equipe_por_pessoa(s, c.obra_id)
     setores = _setores(s, c.obra_id)
     pessoas = {p.id: p for p in s.scalars(select(ColaboradorModel).where(ColaboradorModel.obra_id == c.obra_id))}
@@ -198,7 +279,10 @@ def dia(data: date | None = None, atividades: bool = False, s: Session = Depends
         h = lt.get(p.id)
         return {"id": p.id, "nome": p.nome, "matricula": p.matricula, "funcao": p.funcao, "papel": papel,
                 "presente": h is not None, "hora": h[0].isoformat() if h else None, "meio": h[1] if h else None,
-                "leituras": h[2] if h else 0, "falta": faltas.get(p.id), "emprestimo": emprestimos.get(p.id)}
+                "leituras": h[2] if h else 0, "falta": faltas.get(p.id), "emprestimo": emprestimos.get(p.id),
+                "frente": _frente_resumo(frentes.get(frente_de.get(p.id))) if h else None,
+                "veio_de": {**(_frente_resumo(frentes.get(veio_de[p.id].de_area)) or {}), "data": veio_de[p.id].de_data.isoformat()}
+                if h and p.id in veio_de else None}
 
     saida_eq, nas_equipes = [], set()
     for e in equipes:
@@ -240,6 +324,19 @@ def dia(data: date | None = None, atividades: bool = False, s: Session = Depends
                         "capacidade_programada": (calc.get("capacidade_dia") or [None] * len(v["dias"]))[i],
                         "capacidade_presentes": round(cp * fator, 4) if cp is not None else None,
                         "fator_dia": fator, "capacidade_un_dia_presentes": cp, "gargalo": calc.get("gargalo")})
+    # spec 168: presentes por frente de serviço (a equipe de cada um junto)
+    equipe_de: dict[int, str] = {}
+    for e in saida_eq:
+        for x in e["pessoas"]:
+            equipe_de.setdefault(x["id"], e["nome"])
+    por_frente: dict[int, list[dict]] = {}
+    for cid in lt:
+        if cid in frente_de:
+            x = pessoa(pessoas[cid], "presente")
+            por_frente.setdefault(frente_de[cid], []).append({**x, "equipe": equipe_de.get(cid)})
+    saida_frentes = [{**_frente_resumo(frentes[a]), "local": frentes[a]["local"], "presentes": len(ps),
+                      "pessoas": sorted(ps, key=lambda x: x["nome"])}
+                     for a, ps in sorted(por_frente.items(), key=lambda kv: frentes[kv[0]]["ordem"]) if a in frentes]
     tot = len(nas_equipes)  # pessoa em duas equipes conta uma vez
     pres = len({cid for cid in nas_equipes if cid in lt})
     return {"data": d.isoformat(), "programacao": {"id": prog.id, "titulo": prog.titulo} if prog else None,
@@ -247,7 +344,13 @@ def dia(data: date | None = None, atividades: bool = False, s: Session = Depends
             "hh_disponivel": round(sum(e["hh_disponivel"] for e in saida_eq), 2),
             "equipes": saida_eq, "sem_equipe": sorted(avulsos, key=lambda x: x["nome"]),
             "faltas": len(faltas), "faltas_justificadas": sum(1 for f in faltas.values() if f["justificada"]),
-            "emprestimos": len(emprestimos)}
+            "emprestimos": len(emprestimos),
+            "frentes": saida_frentes, "sem_frente": sum(1 for cid in lt if cid not in frente_de),
+            "mudaram_de_frente": len(veio_de)}
+
+
+def _frente_resumo(f: dict | None) -> dict | None:
+    return {"id": f["id"], "codigo": f["codigo"], "descricao": f["descricao"]} if f else None
 
 
 @router.get("/indicadores")

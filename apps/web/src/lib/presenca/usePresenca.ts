@@ -11,7 +11,7 @@ import {
 } from '@/lib/presenca/offline';
 
 export type Resultado =
-  | { tipo: 'ok'; pessoa: PessoaBase; hora: string; meio: Meio }
+  | { tipo: 'ok'; pessoa: PessoaBase; hora: string; meio: Meio; frente?: number | null; mudouDe?: number | null; troca?: boolean }
   | { tipo: 'repetido'; pessoa: PessoaBase; hora: string; outro?: boolean }
   | { tipo: 'desconhecido'; codigo: string; meio: Meio; nfc?: string | null };
 
@@ -42,6 +42,19 @@ export function usePresencaCom(transporte: TransportePresenca) {
   const [online, setOnline] = useState(true);
   const [remotos, setRemotos] = useState<PresencaRemota[]>([]);
   const data = hojeLocal();
+  // spec 168: frente de serviço escolhida antes de ler — fica no aparelho só no dia
+  const chaveFrente = `malhet.presenca.frente.${obraId}`;
+  const [frente, setFrenteEstado] = useState<number | null>(null);
+  useEffect(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(chaveFrente) ?? 'null') as { data: string; id: number | null } | null;
+      setFrenteEstado(v && v.data === data ? v.id : null);
+    } catch { setFrenteEstado(null); }
+  }, [chaveFrente, data]);
+  const escolherFrente = useCallback((id: number | null) => {
+    setFrenteEstado(id);
+    try { localStorage.setItem(chaveFrente, JSON.stringify({ data, id })); } catch { /* sem armazenamento: vale só agora */ }
+  }, [chaveFrente, data]);
   const post = api.post;
 
   const recarregar = useCallback(async () => {
@@ -109,19 +122,30 @@ export function usePresencaCom(transporte: TransportePresenca) {
     }
     return m;
   }, [hoje, remotos]);
+  // frente do dia de cada pessoa: a leitura mais recente com frente (deste celular ou já no servidor) — spec 168
+  const frenteHoje = useMemo(() => {
+    const m = new Map<number, { hora: string; area: number }>();
+    for (const r of remotos) if (r.area_id != null) m.set(r.colaborador_id, { hora: '', area: r.area_id });
+    for (const l of [...hoje].sort((a, b) => a.hora.localeCompare(b.hora))) {
+      if (l.area_id != null && !l.erro) m.set(l.colaborador_id, { hora: l.hora, area: l.area_id });
+    }
+    return new Map([...m].map(([k, v]) => [k, v.area]));
+  }, [hoje, remotos]);
   const espera = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const registrar = useCallback(async (p: PessoaBase, meio: Meio): Promise<Resultado> => {
     const ja = presentes.get(p.id);
-    if (ja) return { tipo: 'repetido', pessoa: p, hora: ja.hora, outro: ja.outro };
+    const antes = frenteHoje.get(p.id) ?? null;
+    // já presente: só grava de novo se foi lido noutra frente (troca de frente no dia, spec 168)
+    if (ja && (frente == null || antes === frente)) return { tipo: 'repetido', pessoa: p, hora: ja.hora, outro: ja.outro };
     const agora = new Date();
-    const l: LeituraLocal = { id_local: idLocal(), obra_id: obraId, colaborador_id: p.id, nome: p.nome, data, hora: agora.toISOString(), meio, enviada: false };
+    const l: LeituraLocal = { id_local: idLocal(), obra_id: obraId, colaborador_id: p.id, nome: p.nome, data, hora: agora.toISOString(), meio, enviada: false, area_id: frente };
     await guardarLeitura(l);
     setHoje((h) => [l, ...h]); setFila((n) => n + 1);
     if (espera.current) clearTimeout(espera.current);
     espera.current = setTimeout(() => { if (navigator.onLine !== false) enviar(); }, 1500); // junta leituras seguidas num envio
-    return { tipo: 'ok', pessoa: p, hora: l.hora, meio };
-  }, [presentes, obraId, data, enviar]);
+    return { tipo: 'ok', pessoa: p, hora: l.hora, meio, frente, mudouDe: ja ? antes : null, troca: !!ja };
+  }, [presentes, frenteHoje, frente, obraId, data, enviar]);
 
   const porCodigo = useCallback((codigo: string, meio: Meio) => {
     const c = codigoLido(codigo);
@@ -170,5 +194,5 @@ export function usePresencaCom(transporte: TransportePresenca) {
     return res;
   }, [obraId, atualizarPessoa, registrar, enviar]);
 
-  return { vincular, cadastrar, cadastrarRosto, obraId, base, baixando, erroBase, baixarBase, hoje, presentes, fila, online, enviar, registrar, porCodigo, porNfc, indice, data };
+  return { frente, escolherFrente, frenteHoje, vincular, cadastrar, cadastrarRosto, obraId, base, baixando, erroBase, baixarBase, hoje, presentes, fila, online, enviar, registrar, porCodigo, porNfc, indice, data };
 }

@@ -40,6 +40,8 @@ class LeituraPresencaModel(Base):
     hora: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     meio: Mapped[str] = mapped_column(String(10))
     equipe_id: Mapped[int | None] = mapped_column(ForeignKey("equipe.id", ondelete="SET NULL"))
+    # spec 168: frente de serviço (área) escolhida no celular ao ler o crachá
+    area_id: Mapped[int | None] = mapped_column(ForeignKey("area_frente.id", ondelete="SET NULL"))
     dispositivo: Mapped[str | None] = mapped_column(String(120))
     registrado_por: Mapped[str] = mapped_column(String(80))
     # spec 069: dois celulares leram a mesma pessoa no dia → vale a leitura mais cedo; as outras ficam como duplicadas
