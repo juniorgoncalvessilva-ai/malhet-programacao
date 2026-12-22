@@ -301,7 +301,9 @@ gargalo · base PRAZO/CAPACIDADE · emitir.
   `base.frentes` = áreas ativas com o Local; escolha só no dia, `malhet.presenca.frente.<obra>`), leitura com `presenca_leitura.area_id`
   (frente de outra obra vira sem frente), lida de novo noutra frente = troca (`troca`/`mudouDe`). Frente do dia = leitura mais recente
   com frente; movimentação = frente ≠ a do último dia com frente (30 dias), derivada das leituras (`GET /presenca/movimentos-frente`).
-  `/presenca/dia` traz `frente`/`veio_de` por pessoa, `frentes`, `sem_frente`; vista "Por frente" + "Quem mudou de frente?" (`PorFrente`).
+  `/presenca/dia` traz `frente`/`veio_de` por pessoa, `frentes`, `sem_frente`; vista "Por frente" = Local → frente → cartões por equipe só
+  com os presentes (`CartaoPresentesFrente`) + "Quem mudou de frente?" (`PorFrente`). Auxiliares em `presenca/infra/frentes.py`. Chamada
+  de campo com coluna FRENTE dd/mm, "Frentes em…", mudanças nas informações adicionais, EFETIVO GERAL com a frente e aba FRENTES DE SERVIÇO.
 - Auditorias por modelo (`auditorias/`: `auditoria_modelo` com tipos/registros/campos, Segurança padrão; `auditoria_registro`
   com VER E AGIR — SIM pede foto do depois, NÃO abre ação 5W2H; texto do WhatsApp `texto_envio`) e plano de ação 5W2H
   (`acoes/`: `acao_5w2h`, eventos andamento/concluir com evidência/verificar eficácia/cancelar, `candidatas` e `de-origem`

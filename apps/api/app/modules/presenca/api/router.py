@@ -17,6 +17,8 @@ from app.modules.equipes.infra.models import EquipeModel
 from app.modules.presenca.application import apontamento
 from app.modules.presenca.domain.presenca import (DISTANCIA_MAX, Leitura, normalizar_codigo, primeiras_do_dia,
                                                   validar_descritor, validas)
+from app.modules.presenca.infra.frentes import frente_por_pessoa, frentes_da_obra
+from app.modules.presenca.infra.frentes import movimentos_frente as movimentos_frente_obra
 from app.modules.presenca.infra.models import IdentificacaoModel, LeituraPresencaModel
 from app.shared.cache_leitura import dict_em_cache
 from app.shared.errors import DomainError, NotFoundError
@@ -81,7 +83,7 @@ def base(s: Session = Depends(get_session), c: ContextoObra = Depends(campo)):
     return {"gerado_em": datetime.now(timezone.utc).isoformat(), "distancia_max": DISTANCIA_MAX, "pessoas": pessoas,
             "termo_lgpd": {"versao": t.versao, "titulo": t.titulo, "texto": t.texto, "finalidades": t.finalidades, "hash": t.hash},
             "funcoes": _funcoes(s, c.obra_id),
-            "frentes": [f for f in _frentes(s, c.obra_id).values() if f["ativo"]],  # spec 168
+            "frentes": [f for f in frentes_da_obra(s, c.obra_id).values() if f["ativo"]],  # spec 168
             "equipes": [{"id": e.id, "nome": e.nome, "encarregado": e.encarregado_nome} for e in equipes]}
 
 
@@ -107,7 +109,7 @@ def sincronizar(d: LeiturasIn, s: Session = Depends(get_session), c: ContextoObr
     pessoas = {p.id: p for p in s.scalars(select(ColaboradorModel).where(
         ColaboradorModel.obra_id == c.obra_id, ColaboradorModel.id.in_({x.colaborador_id for x in d.leituras})))}
     por, _ = _equipe_por_pessoa(s, c.obra_id)
-    areas = set(_frentes(s, c.obra_id)) if any(x.area_id for x in d.leituras) else set()
+    areas = set(frentes_da_obra(s, c.obra_id)) if any(x.area_id for x in d.leituras) else set()
     aceitas, repetidas, erros = 0, 0, []
     tocadas: set[tuple[int, date]] = set()
     for x in d.leituras:
@@ -160,42 +162,9 @@ def hoje(data: date | None = None, s: Session = Depends(get_session), c: Context
     outro celular" na hora da leitura."""
     d = data or date.today()
     todas = list(s.scalars(select(LeituraPresencaModel).where(LeituraPresencaModel.obra_id == c.obra_id, LeituraPresencaModel.data == d)))
-    frente = _frente_do_dia(todas)
+    frente = frente_por_pessoa(todas)
     return [{"colaborador_id": x.colaborador_id, "hora": x.hora.isoformat(), "meio": x.meio, "id_local": x.id_local,
              "area_id": frente.get(x.colaborador_id)} for x in todas if x.valida]
-
-
-def _frentes(s: Session, obra_id: int) -> dict[int, dict]:
-    """Frentes de serviço da obra (spec 168): área (CWA) com o Local, na ordem das Frentes."""
-    from app.modules.frentes.infra.models import AreaFrenteModel, LocalFrenteModel
-
-    linhas = s.execute(select(AreaFrenteModel, LocalFrenteModel).join(LocalFrenteModel, LocalFrenteModel.id == AreaFrenteModel.local_id)
-                       .where(AreaFrenteModel.obra_id == obra_id)
-                       .order_by(LocalFrenteModel.ordem, LocalFrenteModel.codigo, AreaFrenteModel.ordem, AreaFrenteModel.codigo))
-    return {a.id: {"id": a.id, "codigo": a.codigo, "descricao": a.descricao, "local": f"{lc.codigo} · {lc.descricao}",
-                   "ativo": bool(a.ativo and lc.ativo), "ordem": i}
-            for i, (a, lc) in enumerate(linhas)}
-
-
-def _frente_do_dia(leituras: list[LeituraPresencaModel]) -> dict[int, int]:
-    """colaborador → frente do dia (a da leitura mais recente com frente; spec 168)."""
-    from app.modules.presenca.domain.frentes import frente_do_dia
-
-    grupos: dict[int, list] = {}
-    for x in leituras:
-        grupos.setdefault(x.colaborador_id, []).append((x.hora, x.area_id))
-    return {cid: f for cid, ls in grupos.items() if (f := frente_do_dia(ls)) is not None}
-
-
-def _movimentos_frente(s: Session, obra_id: int, de: date, ate: date):
-    """Movimentações de frente com chegada entre `de` e `ate` (spec 168), a partir das leituras com frente."""
-    from app.modules.presenca.domain.frentes import JANELA_DIAS, frentes_por_dia, movimentos
-
-    linhas = s.execute(select(LeituraPresencaModel.colaborador_id, LeituraPresencaModel.data, LeituraPresencaModel.hora,
-                              LeituraPresencaModel.area_id).where(
-        LeituraPresencaModel.obra_id == obra_id, LeituraPresencaModel.area_id.is_not(None),
-        LeituraPresencaModel.data >= de - timedelta(days=JANELA_DIAS), LeituraPresencaModel.data <= ate))
-    return movimentos(frentes_por_dia([tuple(x) for x in linhas]), de, ate)
 
 
 def _rotulo_frente(f: dict | None) -> str:
@@ -214,8 +183,8 @@ def movimentos_frente(de: date | None = None, ate: date | None = None, s: Sessio
         raise DomainError("início do período depois do fim", "de")
     if (ate - de).days > 92:
         raise DomainError("período de no máximo 92 dias", "de")
-    movs = _movimentos_frente(s, c.obra_id, de, ate)
-    frentes = _frentes(s, c.obra_id)
+    movs = movimentos_frente_obra(s, c.obra_id, de, ate)
+    frentes = frentes_da_obra(s, c.obra_id)
     ids = {m.colaborador_id for m in movs}
     pessoas = {p.id: p for p in s.scalars(select(ColaboradorModel).where(ColaboradorModel.obra_id == c.obra_id,
                                                                          ColaboradorModel.id.in_(ids)))} if ids else {}
@@ -263,9 +232,9 @@ def dia(data: date | None = None, atividades: bool = False, s: Session = Depends
     d = data or date.today()
     leituras_dia = list(s.scalars(select(LeituraPresencaModel).where(LeituraPresencaModel.obra_id == c.obra_id, LeituraPresencaModel.data == d)))
     lt = primeiras_do_dia([(x.colaborador_id, x.hora, x.meio) for x in leituras_dia])  # 3º item: nº de leituras (duplicadas)
-    frentes = _frentes(s, c.obra_id)  # spec 168: frente de serviço do dia de cada pessoa
-    frente_de = _frente_do_dia(leituras_dia)
-    veio_de = {m.colaborador_id: m for m in _movimentos_frente(s, c.obra_id, d, d)} if frente_de else {}
+    frentes = frentes_da_obra(s, c.obra_id)  # spec 168: frente de serviço do dia de cada pessoa
+    frente_de = frente_por_pessoa(leituras_dia)
+    veio_de = {m.colaborador_id: m for m in movimentos_frente_obra(s, c.obra_id, d, d)} if frente_de else {}
     por, equipes = _equipe_por_pessoa(s, c.obra_id)
     setores = _setores(s, c.obra_id)
     pessoas = {p.id: p for p in s.scalars(select(ColaboradorModel).where(ColaboradorModel.obra_id == c.obra_id))}
@@ -325,15 +294,16 @@ def dia(data: date | None = None, atividades: bool = False, s: Session = Depends
                         "capacidade_presentes": round(cp * fator, 4) if cp is not None else None,
                         "fator_dia": fator, "capacidade_un_dia_presentes": cp, "gargalo": calc.get("gargalo")})
     # spec 168: presentes por frente de serviço (a equipe de cada um junto)
-    equipe_de: dict[int, str] = {}
+    equipe_de: dict[int, tuple[int, str]] = {}
     for e in saida_eq:
         for x in e["pessoas"]:
-            equipe_de.setdefault(x["id"], e["nome"])
+            equipe_de.setdefault(x["id"], (e["equipe_id"], e["nome"]))
     por_frente: dict[int, list[dict]] = {}
     for cid in lt:
         if cid in frente_de:
             x = pessoa(pessoas[cid], "presente")
-            por_frente.setdefault(frente_de[cid], []).append({**x, "equipe": equipe_de.get(cid)})
+            eq = equipe_de.get(cid)
+            por_frente.setdefault(frente_de[cid], []).append({**x, "equipe": eq[1] if eq else None, "equipe_id": eq[0] if eq else None})
     saida_frentes = [{**_frente_resumo(frentes[a]), "local": frentes[a]["local"], "presentes": len(ps),
                       "pessoas": sorted(ps, key=lambda x: x["nome"])}
                      for a, ps in sorted(por_frente.items(), key=lambda kv: frentes[kv[0]]["ordem"]) if a in frentes]

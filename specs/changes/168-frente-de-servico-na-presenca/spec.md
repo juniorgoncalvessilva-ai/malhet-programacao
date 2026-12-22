@@ -38,9 +38,20 @@ programação, da WBS e das fotos. "Sem frente" continua valendo (leitura sem fr
 - Painel **"Quem mudou de frente?"**: as movimentações dos 7 dias até o dia escolhido (dia, pessoa, de → para, equipe),
   com a contagem com memória.
 
+## 4. Ajustes pedidos depois (mesmo dia)
+Pedido: "No botão Por frente, coloque a visão do botão 'todas', o quadro por equipe porém com os presentes apenas. E preencha o
+Excel da chamada de campo com a informação das frentes de serviço."
+- **Por frente** = Local → frente → **cartões por equipe** (o quadro da vista "Todas": nome, encarregado, cor do setor, função,
+  HH com memória = presentes na frente × jornada, nomes recolhíveis), só com quem estava presente naquela frente; quem veio de
+  outra frente aparece no cartão. Presentes sem equipe = cartão "Sem equipe". `/presenca/dia` traz `equipe_id` em `frentes[].pessoas`.
+- **Chamada de campo (Excel)**: coluna **FRENTE dd/mm** (frente do dia escolhido) depois de ADMISSÃO em cada bloco de equipe;
+  na linha do Mês, "Frentes em dd/mm: 004.05 (3), …"; nas informações adicionais, "mudou de frente — A (em dd/mm) → B" da semana;
+  EFETIVO GERAL com **FRENTE DE SERVIÇO** e **VEIO DA FRENTE**; aba nova **FRENTES DE SERVIÇO** (presentes do dia por Local →
+  frente → equipe, "SEM FRENTE" e a tabela "MUDANÇA DE FRENTE" da semana); LEGENDA explica a frente.
+- Auxiliares de frente em `presenca/infra/frentes.py` (tela e Excel usam os mesmos).
+
 ## Fora (por agora)
 - Marcação manual do apontador "Por equipe" continua sem frente (é o "Ler presença" que leva a frente).
-- Chamada de campo em Excel continua por equipe.
 
 ## Testes
 `tests/test_presenca_frente.py` (dados fictícios): domínio (frente do dia, movimentos com dia sem frente e volta), leitura com
@@ -53,3 +64,4 @@ frente pelo `/presenca/leituras`, troca no mesmo dia, frente de outra obra vira 
 - [x] Celular: dropdown, leitura com frente, troca de frente, lista "desta frente" — tsc e build ok
 - [x] Presença do dia: vista Por frente + Quem mudou de frente — tsc e build ok (sem conferência visual no navegador)
 - [x] CLAUDE.md
+- [x] Ajustes (seção 4): cartões por equipe na vista Por frente e frentes no Excel — `test_chamada_de_campo_com_frentes`

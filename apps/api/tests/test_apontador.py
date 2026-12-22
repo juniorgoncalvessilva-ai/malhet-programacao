@@ -257,10 +257,10 @@ def test_falta_e_emprestimo_entre_equipes(client):
     r = client.get(f"/api/presenca/chamada.xlsx?data={hoje}")
     assert r.status_code == 200 and "CHAMADA_DE_CAMPO_" in r.headers["content-disposition"], r.text
     wb = load_workbook(BytesIO(r.content))
-    assert wb.sheetnames == ["CHAMADA DE CAMPO", "EFETIVO GERAL", "LEGENDA"]
+    assert wb.sheetnames == ["CHAMADA DE CAMPO", "EFETIVO GERAL", "FRENTES DE SERVIÇO", "LEGENDA"]
     ws = wb["CHAMADA DE CAMPO"]
-    dias = [c.value.date() if hasattr(c.value, "date") else c.value for c in ws[5] if c.value is not None and c.column > 6]
-    col = 7 + 2 * [d.isoformat() for d in dias].index(hoje)  # coluna "M" do dia
+    dias = [c.value.date() if hasattr(c.value, "date") else c.value for c in ws[5] if c.value is not None and c.column > 7]  # 7ª coluna = frente (spec 168)
+    col = 8 + 2 * [d.isoformat() for d in dias].index(hoje)  # coluna "M" do dia
     linhas = {str(ws.cell(i, 4).value): ws.cell(i, col).value for i in range(1, ws.max_row + 1) if ws.cell(i, 4).value}
     assert linhas["ENCARREGADO TESTE UM (ENC.)"] == "P"
     assert linhas["PEDREIRO TESTE DOIS"] == "E" and linhas["PEDREIRO TESTE DOIS — emprestado"] == "P"

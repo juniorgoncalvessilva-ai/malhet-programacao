@@ -18,7 +18,7 @@ import type { EmprestimoDiaObra, FaltaDiaObra } from '@/lib/presenca/dia';
 interface PessoaDia { id: number; nome: string; matricula: string | null; funcao: string | null; papel: string; presente: boolean; hora: string | null; meio: string | null; leituras?: number; falta?: FaltaDiaObra | null; emprestimo?: EmprestimoDiaObra | null;
   frente?: FrenteResumo | null; veio_de?: (FrenteResumo & { data: string }) | null }
 interface FrenteResumo { id: number; codigo: string; descricao: string }
-interface FrenteDia extends FrenteResumo { local: string; presentes: number; pessoas: (PessoaDia & { equipe: string | null })[] }
+interface FrenteDia extends FrenteResumo { local: string; presentes: number; pessoas: (PessoaDia & { equipe: string | null; equipe_id?: number | null })[] }
 interface Setor { id: number; nome: string; cor: string | null }
 interface EquipeDia {
   equipe_id: number; nome: string; encarregado: string | null; jornada: number; total: number; presentes: number; hh_disponivel: number;
@@ -402,6 +402,20 @@ function PorFrente({ d, data, busca, funcoes }: { d: Dia; data: string; busca: s
     for (const p of d.sem_equipe) if (!p.frente && !vistos.has(p.id)) vistos.set(p.id, { ...p, equipe: null });
     return [...vistos.values()].filter(passa).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   }, [d, t, funcoes]); // eslint-disable-line react-hooks/exhaustive-deps
+  // spec 168: dentro da frente, um cartão por equipe (como na vista "Todas"), só com os presentes
+  const equipesDia = useMemo(() => new Map(d.equipes.map((e) => [e.equipe_id, e])), [d]);
+  const porEquipe = (ps: FrenteDia['pessoas']): GrupoFrente[] => {
+    const m = new Map<string, GrupoFrente>();
+    for (const p of ps) {
+      const e = p.equipe_id != null ? equipesDia.get(p.equipe_id) : undefined;
+      const chave = e ? String(e.equipe_id) : 'sem';
+      if (!m.has(chave)) m.set(chave, { chave, nome: e?.nome ?? p.equipe ?? 'Sem equipe', encarregado: e?.encarregado ?? null, jornada: e?.jornada ?? 0, cor: e?.setor?.cor ?? null, pessoas: [] });
+      m.get(chave)!.pessoas.push(p);
+    }
+    return [...m.values()].sort((x, y) => (x.chave === 'sem' ? 1 : y.chave === 'sem' ? -1 : x.nome.localeCompare(y.nome, 'pt-BR')));
+  };
+  const [abertos, setAbertos] = useState<Set<string>>(new Set());
+  const alternarAberto = (k: string) => setAbertos((s) => { const x = new Set(s); if (x.has(k)) x.delete(k); else x.add(k); return x; });
   const movs = (mq.data?.movimentos ?? []).filter((m) => !t || [m.nome, m.funcao, m.equipe].some((x) => (x ?? '').toLowerCase().includes(t)));
   const comFrente = (d.frentes ?? []).reduce((a, f) => a + f.presentes, 0);
 
@@ -425,27 +439,20 @@ function PorFrente({ d, data, busca, funcoes }: { d: Dia; data: string; busca: s
             <h2 className="text-[15px] font-semibold text-m-text-primary">{local}</h2>
             <span className="text-[13px] text-m-text-muted">{fs.length} frente(s) · {fs.reduce((a, f) => a + f.presentes, 0)} presente(s)</span>
           </header>
-          <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
-            {fs.map((f) => (
-              <article key={f.id} className="flex flex-col gap-1.5 rounded-m-carimbo border border-m-stroke-subtle border-l-4 border-l-m-accent bg-m-surface-raised px-3.5 py-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0"><h3 className="truncate text-[14px] font-semibold text-m-text-primary" title={f.descricao}>{f.codigo}</h3>
-                    <p className="truncate text-[12px] text-m-text-muted">{f.descricao}</p></div>
-                  <span className="shrink-0 text-[18px] font-semibold tabular-nums">{f.vistos.length}{f.vistos.length !== f.presentes && <span className="text-[13px] font-normal text-m-text-muted">/{f.presentes}</span>}</span>
-                </div>
-                <ul className="flex flex-col text-[12.5px]">
-                  {f.vistos.map((p) => (
-                    <li key={p.id} className="flex items-center justify-between gap-2 border-t border-m-stroke-subtle py-1">
-                      <span className="min-w-0 truncate"><b className="font-semibold">{p.nome}</b>{' '}
-                        <span className="text-[11.5px] text-m-text-muted">{[p.funcao, p.equipe ?? 'sem equipe'].filter(Boolean).join(' · ')}</span>
-                        {p.veio_de && <span className="ml-1 rounded-full bg-m-warning-subtle px-1.5 text-[11px] font-semibold text-m-warning" title={`Último dia com frente: ${dm(p.veio_de.data)}`}>veio de {p.veio_de.codigo}</span>}</span>
-                      <span className="shrink-0 text-[11.5px] text-m-text-muted">{hora(p.hora)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </article>
-            ))}
-          </div>
+          {fs.map((f) => (
+            <div key={f.id} className="flex flex-col gap-2">
+              <h3 className="flex flex-wrap items-baseline gap-x-2 text-[14px] font-semibold text-m-text-primary">
+                <span className="rounded-full bg-m-accent-subtle px-2 py-0.5 text-m-accent">{f.codigo}</span>{f.descricao}
+                <span className="text-[12.5px] font-normal text-m-text-muted">{f.vistos.length}{f.vistos.length !== f.presentes ? ` de ${f.presentes}` : ''} presente(s) · {porEquipe(f.vistos).length} equipe(s)</span>
+              </h3>
+              <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+                {porEquipe(f.vistos).map((g) => (
+                  <CartaoPresentesFrente key={g.chave} g={g} frente={f.codigo} aberta={abertos.has(`${f.id}:${g.chave}`)}
+                    onAlternar={() => alternarAberto(`${f.id}:${g.chave}`)} />
+                ))}
+              </div>
+            </div>
+          ))}
         </section>
       ))}
       {semFrente.length > 0 && (
@@ -483,5 +490,61 @@ function PorFrente({ d, data, busca, funcoes }: { d: Dia; data: string; busca: s
         )}
       </Painel>
     </>
+  );
+}
+
+interface GrupoFrente { chave: string; nome: string; encarregado: string | null; jornada: number; cor: string | null; pessoas: FrenteDia['pessoas'] }
+
+const memHHFrente = (g: GrupoFrente, frente: string): MemoriaCalculo => ({
+  chave: 'hh', titulo: `HH disponível · ${g.nome} em ${frente}`, valor: `${n(g.pessoas.length * g.jornada)} h`, formula: 'presentes na frente × jornada da equipe',
+  passos: [{ descricao: 'Presentes da equipe nesta frente', conta: `${g.pessoas.length} pessoa(s) com a frente ${frente} no dia`, resultado: String(g.pessoas.length), destaque: false },
+    { descricao: 'HH disponível', conta: `${g.pessoas.length} × ${n(g.jornada)} h`, resultado: `${n(g.pessoas.length * g.jornada)} h`, destaque: true }],
+  fontes: [{ dado: 'Frente do dia', valor: frente, origem: 'Frente escolhida no celular ao ler o crachá', local: 'leitura mais recente do dia com frente' },
+    { dado: 'Jornada', valor: `${n(g.jornada)} h`, origem: 'Cadastro da equipe', local: g.nome }],
+  notas: g.chave === 'sem' ? ['Sem equipe: sem jornada cadastrada, o HH fica zero.'] : [],
+});
+
+/** Cartão da equipe dentro da frente (spec 168): o mesmo quadro da vista "Todas", só com quem estava presente nesta frente. */
+function CartaoPresentesFrente({ g, frente, aberta, onAlternar }: { g: GrupoFrente; frente: string; aberta: boolean; onAlternar: () => void }) {
+  const funcoes = new Map<string, number>();
+  for (const p of g.pessoas) funcoes.set(funcaoDe(p), (funcoes.get(funcaoDe(p)) ?? 0) + 1);
+  const vieram = g.pessoas.filter((p) => p.veio_de);
+  return (
+    <article className="flex flex-col gap-2 rounded-m-carimbo border border-m-stroke-subtle border-l-4 bg-m-surface-raised px-3.5 py-3" style={{ borderLeftColor: g.cor ?? 'var(--m-stroke)' }}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h4 className={`truncate text-[14px] font-semibold ${g.chave === 'sem' ? 'text-m-warning' : 'text-m-text-primary'}`} title={g.nome}>{g.nome}</h4>
+          {g.encarregado && <p className="truncate text-[12px] text-m-text-muted">Enc. {semCracha(g.encarregado)}</p>}
+        </div>
+        <div className="shrink-0 text-right">
+          <span className="text-[18px] font-semibold tabular-nums leading-6 text-m-success">{g.pessoas.length}<span className="text-[13px] font-normal text-m-text-muted"> presente(s)</span></span>
+          <span className="block text-[12px] text-m-text-muted"><Calculado chave="hh" memoria={() => memHHFrente(g, frente)}>{`${n(g.pessoas.length * g.jornada)} HH`}</Calculado></span>
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-1">
+        {[...funcoes.entries()].sort(([a], [b]) => a.localeCompare(b, 'pt-BR')).map(([f, q]) => (
+          <span key={f} className="rounded-full bg-m-success-subtle px-2 py-0.5 text-[11.5px] font-medium text-m-success">{q} {f}</span>
+        ))}
+      </div>
+      {!aberta && vieram.length > 0 && (
+        <p className="truncate text-[12px] text-m-warning" title={vieram.map((p) => `${p.nome} (veio de ${p.veio_de?.codigo})`).join(', ')}>
+          Veio de outra frente: {vieram.map((p) => p.nome.split(' ')[0]).join(', ')}</p>
+      )}
+      <button type="button" onClick={onAlternar} aria-expanded={aberta} className="flex items-center gap-1 self-start text-[12.5px] font-semibold text-m-accent">
+        {aberta ? <ChevronDown size={14} /> : <ChevronRight size={14} />}{aberta ? 'Esconder nomes' : `Ver ${g.pessoas.length} nome(s)`}
+      </button>
+      {aberta && (
+        <ul className="flex flex-col text-[12.5px]">
+          {g.pessoas.map((p) => (
+            <li key={p.id} className="flex items-center justify-between gap-2 border-t border-m-stroke-subtle py-1">
+              <span className="min-w-0 truncate"><b className="font-semibold text-m-text-primary">{p.nome}</b>{' '}
+                <span className="text-[11.5px] text-m-text-muted">{p.funcao ?? ''}</span>
+                {p.veio_de && <span className="ml-1 rounded-full bg-m-warning-subtle px-1.5 text-[11px] font-semibold text-m-warning" title={`Último dia com frente: ${dm(p.veio_de.data)}`}>veio de {p.veio_de.codigo}</span>}</span>
+              <span className="shrink-0 text-[11.5px] font-semibold text-m-success">{p.meio === 'planilha' ? 'planilha' : `${hora(p.hora)} · ${MEIO[p.meio ?? ''] ?? p.meio ?? ''}`}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </article>
   );
 }

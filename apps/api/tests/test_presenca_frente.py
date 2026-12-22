@@ -81,3 +81,30 @@ def test_leitura_com_frente_dia_e_movimentos(client):
         ("PEDREIRO TESTE DOIS", "004.05", "004.06"), ("ENCARREGADO TESTE UM", "004.05", "004.06")}
     assert r["movimentos"][0]["equipe"] == "EQUIPE.1_FORMA" and r["memoria"]["valor"] == "2 movimentação(ões)"
     assert client.get("/api/presenca/movimentos-frente?de=2026-12-03&ate=2026-12-01").status_code == 422
+
+
+def test_chamada_de_campo_com_frentes(client):
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    cs, (a1, a2) = _cenario(client)
+    pedreiro, enc = cs["PEDREIRO TESTE DOIS"]["id"], cs["ENCARREGADO TESTE UM"]["id"]
+    _ler(client, 11, pedreiro, "2026-12-01", 10, a1["id"])
+    _ler(client, 12, pedreiro, "2026-12-02", 10, a2["id"])
+    _ler(client, 13, enc, "2026-12-02", 10, None)  # presente sem frente
+    r = client.get("/api/presenca/chamada.xlsx?data=2026-12-02")
+    assert r.status_code == 200, r.text
+    wb = load_workbook(BytesIO(r.content))
+    assert "FRENTES DE SERVIÇO" in wb.sheetnames
+    ws = wb["CHAMADA DE CAMPO"]
+    textos = " ".join(str(c.value) for row in ws.iter_rows() for c in row if c.value)
+    assert "Frentes em 02/12: 004.06 (1)" in textos and "FRENTE 02/12" in textos
+    assert "PEDREIRO TESTE DOIS: mudou de frente — 004.05 · Galpão de resíduos (em 01/12) → 004.06 · Subestação" in textos
+    linha = next(i for i in range(1, ws.max_row + 1) if ws.cell(i, 4).value == "PEDREIRO TESTE DOIS")
+    assert ws.cell(linha, 7).value == "004.06"
+    eg = {row[1].value: row for row in wb["EFETIVO GERAL"].iter_rows(min_row=2)}
+    assert eg["PEDREIRO TESTE DOIS"][12].value == "004.06 · Subestação" and "004.05" in eg["PEDREIRO TESTE DOIS"][13].value
+    assert eg["ENCARREGADO TESTE UM"][12].value is None
+    fs = " ".join(str(c.value) for row in wb["FRENTES DE SERVIÇO"].iter_rows() for c in row if c.value)
+    assert "004.06 · Subestação — 1 presente(s)" in fs and "SEM FRENTE — 1 presente(s)" in fs and "004.05 · Galpão de resíduos → 004.06" in fs
